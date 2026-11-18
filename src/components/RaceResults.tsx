@@ -17,11 +17,18 @@ type Props = {
   carSrc: string
   points: number
   onRaceAgain: (e: MouseEvent<HTMLButtonElement>) => void
+  onMinimize: () => void
 }
 
 const PLACES = ['1st', '2nd', '3rd', '4th', '5th']
 
-export default function RaceResults({ rows, carSrc, points, onRaceAgain }: Props) {
+export default function RaceResults({
+  rows,
+  carSrc,
+  points,
+  onRaceAgain,
+  onMinimize,
+}: Props) {
   const sorted = [...rows].sort(
     (a, b) => a.timeMs - b.timeMs || Number(b.isYou) - Number(a.isYou),
   )
@@ -32,7 +39,25 @@ export default function RaceResults({ rows, carSrc, points, onRaceAgain }: Props
     <div className="results">
       <header className="results-header">
         <h2>Race results</h2>
-        <span className="results-place">{PLACES[yourPlace]}</span>
+        <div className="results-header-right">
+          <span className="results-place">{PLACES[yourPlace]}</span>
+          <button
+            type="button"
+            className="minimize-btn"
+            onClick={onMinimize}
+            aria-label="Minimize results"
+            title="See the track"
+          >
+            <svg width="14" height="14" viewBox="0 0 14 14" aria-hidden="true">
+              <path
+                d="M2 7h10"
+                stroke="currentColor"
+                strokeWidth="2"
+                strokeLinecap="round"
+              />
+            </svg>
+          </button>
+        </div>
       </header>
 
       <div className="results-cols">
@@ -77,7 +102,7 @@ export default function RaceResults({ rows, carSrc, points, onRaceAgain }: Props
       </ol>
 
       <footer className="results-footer">
-        <div>
+        <div className="points">
           <span className="points-label">Points earned</span>
           <strong className="points-value">{points}</strong>
         </div>
