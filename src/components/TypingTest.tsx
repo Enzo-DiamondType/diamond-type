@@ -5,6 +5,7 @@ import {
   getStats,
   startRace,
 } from '../engine/typingEngine'
+import RaceResults, { type ResultRow } from './RaceResults'
 
 const SAMPLE_TEXT =
   'Diamond Type is built one race at a time. Stay calm, keep your eyes on the words, and let your fingers find their rhythm. Every clean word brings you closer to the finish line.'
@@ -129,6 +130,33 @@ export default function TypingTest() {
     })),
   ]
 
+  const errors = state.totalKeystrokes - state.correctKeystrokes
+  const points = Math.round((100 + stats.wpm / 2) * (stats.accuracy / 100))
+  const rows: ResultRow[] =
+    finished && playerFinishMs !== null
+      ? [
+          {
+            name: 'You',
+            isYou: true,
+            isBot: false,
+            wpm: stats.wpm,
+            accuracy: stats.accuracy,
+            timeMs: playerFinishMs,
+            errors,
+          },
+          ...BOTS.map((b) => ({
+            name: b.name,
+            isYou: false,
+            isBot: true,
+            wpm: b.wpm,
+            accuracy: null,
+            timeMs: botFinishMs(b.wpm),
+            errors: null,
+            filter: b.tint,
+          })),
+        ]
+      : []
+
   const overlay = countdown !== null ? countdown : showGo ? 'GO!' : null
 
   return (
@@ -159,37 +187,46 @@ export default function TypingTest() {
         {overlay !== null && <div className="countdown">{overlay}</div>}
       </div>
 
-      <div className="text-box">
-        {started ? (
-          state.text.split('').map((char, i) => {
-            let cls = 'pending'
-            if (i < state.position) cls = 'correct'
-            else if (i === state.position) cls = state.hasError ? 'wrong' : 'current'
-            return (
-              <span key={i} className={cls}>
-                {char}
+      {finished ? (
+        <RaceResults
+          rows={rows}
+          carSrc={CAR_SRC}
+          points={points}
+          onRaceAgain={handleStart}
+        />
+      ) : (
+        <>
+          <div className="text-box">
+            {started ? (
+              state.text.split('').map((char, i) => {
+                let cls = 'pending'
+                if (i < state.position) cls = 'correct'
+                else if (i === state.position)
+                  cls = state.hasError ? 'wrong' : 'current'
+                return (
+                  <span key={i} className={cls}>
+                    {char}
+                  </span>
+                )
+              })
+            ) : (
+              <span className="pending">
+                {countdown !== null
+                  ? 'Get ready...'
+                  : 'Press Start race when you are ready.'}
               </span>
-            )
-          })
-        ) : (
-          <span className="pending">
-            {countdown !== null
-              ? 'Get ready...'
-              : 'Press Start race when you are ready.'}
-          </span>
-        )}
-      </div>
+            )}
+          </div>
 
-      {finished && (
-        <p className="result">
-          You finished {place}! {Math.round(stats.wpm)} WPM at{' '}
-          {stats.accuracy.toFixed(1)}% accuracy.
-        </p>
+          <button
+            type="button"
+            onClick={handleStart}
+            disabled={countdown !== null}
+          >
+            {started ? 'Restart' : 'Start race'}
+          </button>
+        </>
       )}
-
-      <button type="button" onClick={handleStart} disabled={countdown !== null}>
-        {finished ? 'Race again' : started ? 'Restart' : 'Start race'}
-      </button>
     </section>
   )
 }
