@@ -1,83 +1,64 @@
-:root {
-  color-scheme: dark;
-  --bg: #0b1220;
-  --panel: #131c2e;
-  --text: #c9d6ea;
-  --muted: #5d6f8c;
-  --diamond: #4cc9f0;
-  --good: #5dd39e;
-  --bad: #ff6b6b;
-}
-
-body {
-  margin: 0;
-  background: var(--bg);
-  color: var(--text);
-  font-family: system-ui, sans-serif;
-}
-
-.app {
-  max-width: 860px;
-  margin: 0 auto;
-  padding: 2rem 1rem;
-}
-
-h1 {
-  color: var(--diamond);
-  margin-bottom: 1.5rem;
-}
-
-.stats {
-  display: flex;
-  gap: 2.5rem;
+.track {
+  position: relative;
+  background: #18243a;
+  border-radius: 12px;
+  overflow: hidden;
   margin-bottom: 1rem;
 }
 
-.stats .label {
-  display: block;
-  font-size: 0.8rem;
+.lane {
+  display: flex;
+  height: 64px;
+  border-bottom: 2px dashed rgba(255, 255, 255, 0.1);
+}
+
+.lane:last-child {
+  border-bottom: none;
+}
+
+.lane-name {
+  width: 110px;
+  padding: 0 0.75rem;
+  display: flex;
+  align-items: center;
+  font-size: 0.85rem;
   color: var(--muted);
-  text-transform: uppercase;
 }
 
-.stats strong {
-  font-size: 1.8rem;
-}
-
-.text-box {
-  background: var(--panel);
-  border-radius: 12px;
-  padding: 1.5rem;
-  font-family: ui-monospace, Menlo, Consolas, monospace;
-  font-size: 1.5rem;
-  line-height: 2.4rem;
-  white-space: pre-wrap;
-}
-
-.pending { color: var(--muted); }
-.correct { color: var(--good); }
-.wrong {
-  color: var(--bad);
-  background: rgba(255, 107, 107, 0.25);
-  text-decoration: underline;
-}
-.current {
-  background: var(--diamond);
-  color: var(--bg);
-}
-
-.result {
-  font-size: 1.3rem;
+.lane.you .lane-name {
   color: var(--diamond);
+  font-weight: 700;
 }
 
-button {
-  margin-top: 1rem;
-  padding: 0.6rem 1.2rem;
-  border: none;
-  border-radius: 8px;
-  background: var(--diamond);
-  color: var(--bg);
-  font-weight: 700;
-  cursor: pointer;
+.lane-road {
+  position: relative;
+  flex: 1;
+}
+
+.finish-line {
+  position: absolute;
+  right: 0;
+  top: 0;
+  bottom: 0;
+  width: 14px;
+  background: repeating-conic-gradient(#fff 0% 25%, #111 0% 50%) 50% / 14px 14px;
+}
+
+.car {
+  position: absolute;
+  top: 2px;
+  transition: left 0.12s linear;
+}
+
+.countdown {
+  position: absolute;
+  inset: 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  font-size: 5rem;
+  font-weight: 800;
+  color: #fff;
+  text-shadow: 0 4px 20px rgba(0, 0, 0, 0.6);
+  pointer-events: none;
 }
