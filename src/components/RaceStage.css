@@ -1,0 +1,42 @@
+.race-stage {
+  position: relative;
+  margin-bottom: 1rem;
+}
+
+.race-stage .track {
+  margin-bottom: 0;
+}
+
+.results-overlay {
+  position: absolute;
+  inset: 0;
+  z-index: 5;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  background: rgba(11, 18, 32, 0.78);
+  border-radius: 12px;
+}
+
+.results-overlay .results {
+  width: calc(100% - 2rem);
+  max-height: calc(100% - 0.5rem);
+  overflow: auto;
+  border: 1px solid rgba(255, 255, 255, 0.06);
+  box-shadow: 0 12px 40px rgba(0, 0, 0, 0.45);
+}
+
+.after-race {
+  display: flex;
+  gap: 0.75rem;
+}
+
+.after-race button {
+  margin-top: 0;
+}
+
+.after-race .secondary {
+  background: transparent;
+  color: var(--text);
+  border: 1px solid rgba(255, 255, 255, 0.2);
+}
