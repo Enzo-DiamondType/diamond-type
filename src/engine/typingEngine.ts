@@ -1,15 +1,16 @@
 export type KeystrokeRecord = {
   key: string
   time: number
+  correct: boolean
 }
 
 export type TypingState = {
   text: string
-  typed: string // everything the player has typed so far, mistakes included
-  correctCount: number // how many characters from the start are correct in a row
+  position: number // how many characters have been typed correctly
+  hasError: boolean // true while waiting for the right key after a mistake
   totalKeystrokes: number
   correctKeystrokes: number
-  startTime: number | null
+  startTime: number | null // set at GO
   endTime: number | null
   log: KeystrokeRecord[]
 }
@@ -23,8 +24,8 @@ export type Stats = {
 export function createState(text: string): TypingState {
   return {
     text,
-    typed: '',
-    correctCount: 0,
+    position: 0,
+    hasError: false,
     totalKeystrokes: 0,
     correctKeystrokes: 0,
     startTime: null,
@@ -33,47 +34,26 @@ export function createState(text: string): TypingState {
   }
 }
 
-// Counts how many characters at the start of `typed` match `text`.
-function countCorrect(text: string, typed: string): number {
-  let count = 0
-  while (count < typed.length && typed[count] === text[count]) {
-    count++
-  }
-  return count
+// Called at GO. The race clock starts here, not at the first keystroke.
+export function startRace(state: TypingState, now: number): TypingState {
+  return { ...state, startTime: now }
 }
 
 export function applyKey(state: TypingState, key: string, now: number): TypingState {
-  if (state.endTime !== null) return state // race is over
+  if (state.startTime === null || state.endTime !== null) return state
+  if (key.length !== 1) return state // ignores Shift, Backspace, arrows, etc.
 
-  if (key === 'Backspace') {
-    if (state.typed.length === 0) return state
-    const typed = state.typed.slice(0, -1)
-    return {
-      ...state,
-      typed,
-      correctCount: countCorrect(state.text, typed),
-      log: [...state.log, { key, time: now }],
-    }
-  }
-
-  if (key.length !== 1) return state // ignore Shift, Enter, arrows, etc.
-  if (state.typed.length >= state.text.length) return state
-
-  // Once there is a mistake, nothing counts as correct until it is erased.
-  const hasMistake = state.correctCount < state.typed.length
-  const expected = state.text[state.typed.length]
-  const isCorrect = !hasMistake && key === expected
-  const typed = state.typed + key
+  const correct = key === state.text[state.position]
+  const position = correct ? state.position + 1 : state.position
 
   return {
     ...state,
-    typed,
-    correctCount: countCorrect(state.text, typed),
+    position,
+    hasError: !correct,
     totalKeystrokes: state.totalKeystrokes + 1,
-    correctKeystrokes: state.correctKeystrokes + (isCorrect ? 1 : 0),
-    startTime: state.startTime ?? now,
-    endTime: typed === state.text ? now : null,
-    log: [...state.log, { key, time: now }],
+    correctKeystrokes: state.correctKeystrokes + (correct ? 1 : 0),
+    endTime: position === state.text.length ? now : null,
+    log: [...state.log, { key, time: now, correct }],
   }
 }
 
@@ -83,18 +63,18 @@ export function getStats(state: TypingState, now: number): Stats {
       ? 100
       : (state.correctKeystrokes / state.totalKeystrokes) * 100
   const progress =
-    state.text.length === 0 ? 0 : state.correctCount / state.text.length
+    state.text.length === 0 ? 0 : state.position / state.text.length
 
   if (state.startTime === null) return { wpm: 0, accuracy, progress }
 
   const end = state.endTime ?? Math.max(now, state.startTime)
   const elapsedMs = end - state.startTime
-  // Skip the first second so WPM doesn't spike to a silly number.
+  // Skip the first second so the live number doesn't spike.
   if (state.endTime === null && elapsedMs < 1000) {
     return { wpm: 0, accuracy, progress }
   }
 
   const minutes = elapsedMs / 60000
-  const wpm = minutes > 0 ? state.correctCount / 5 / minutes : 0
+  const wpm = minutes > 0 ? state.position / 5 / minutes : 0
   return { wpm, accuracy, progress }
 }
