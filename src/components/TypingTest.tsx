@@ -6,6 +6,7 @@ import {
   startRace,
 } from '../engine/typingEngine'
 import RaceResults, { type ResultRow } from './RaceResults'
+import './RaceStage.css'
 
 const SAMPLE_TEXT =
   'Diamond Type is built one race at a time. Stay calm, keep your eyes on the words, and let your fingers find their rhythm. Every clean word brings you closer to the finish line.'
@@ -68,6 +69,7 @@ export default function TypingTest() {
   const [now, setNow] = useState(0)
   const [countdown, setCountdown] = useState<number | null>(null)
   const [showGo, setShowGo] = useState(false)
+  const [resultsHidden, setResultsHidden] = useState(false)
 
   useEffect(() => {
     function onKeyDown(e: KeyboardEvent) {
@@ -96,6 +98,7 @@ export default function TypingTest() {
     setState(createState(SAMPLE_TEXT))
     setNow(0)
     setShowGo(false)
+    setResultsHidden(false)
     setCountdown(3)
     window.setTimeout(() => setCountdown(2), 1000)
     window.setTimeout(() => setCountdown(1), 2000)
@@ -180,20 +183,42 @@ export default function TypingTest() {
         </div>
       </div>
 
-      <div className="track">
-        {racers.map((r) => (
-          <Lane key={r.name} racer={r} />
-        ))}
-        {overlay !== null && <div className="countdown">{overlay}</div>}
+      <div className="race-stage">
+        <div className="track">
+          {racers.map((r) => (
+            <Lane key={r.name} racer={r} />
+          ))}
+          {overlay !== null && <div className="countdown">{overlay}</div>}
+        </div>
+
+        {finished && !resultsHidden && (
+          <div className="results-overlay">
+            <RaceResults
+              rows={rows}
+              carSrc={CAR_SRC}
+              points={points}
+              onRaceAgain={handleStart}
+              onMinimize={() => setResultsHidden(true)}
+            />
+          </div>
+        )}
       </div>
 
       {finished ? (
-        <RaceResults
-          rows={rows}
-          carSrc={CAR_SRC}
-          points={points}
-          onRaceAgain={handleStart}
-        />
+        resultsHidden && (
+          <div className="after-race">
+            <button
+              type="button"
+              className="secondary"
+              onClick={() => setResultsHidden(false)}
+            >
+              Show results
+            </button>
+            <button type="button" onClick={handleStart}>
+              Race again
+            </button>
+          </div>
+        )
       ) : (
         <>
           <div className="text-box">
