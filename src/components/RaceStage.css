@@ -35,8 +35,54 @@
   margin-top: 0;
 }
 
-.after-race .secondary {
+button.secondary {
   background: transparent;
   color: var(--text);
   border: 1px solid rgba(255, 255, 255, 0.2);
+}
+
+button.secondary:disabled {
+  opacity: 0.5;
+  cursor: default;
+}
+
+.results-actions {
+  display: flex;
+  gap: 0.5rem;
+}
+
+.results-actions button {
+  margin-top: 0;
+}
+
+.key-hint {
+  margin-left: 0.4rem;
+  padding: 0.05rem 0.35rem;
+  font-size: 0.65rem;
+  border-radius: 4px;
+  background: rgba(11, 18, 32, 0.25);
+}
+
+.dq-panel {
+  width: min(calc(100% - 2rem), 420px);
+  padding: 1.5rem 2rem;
+  text-align: center;
+  background: var(--panel);
+  border: 1px solid rgba(255, 107, 107, 0.35);
+  border-radius: 12px;
+  box-shadow: 0 12px 40px rgba(0, 0, 0, 0.45);
+}
+
+.dq-panel h2 {
+  margin: 0 0 0.5rem;
+  color: var(--bad);
+}
+
+.dq-panel p {
+  margin: 0 0 1.25rem;
+  color: var(--muted);
+}
+
+.dq-panel .results-actions {
+  justify-content: center;
 }
