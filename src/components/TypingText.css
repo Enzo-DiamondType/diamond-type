@@ -1,6 +1,39 @@
 .text-scroll {
   position: relative;
-  height: 7.2rem; /* exactly three lines: 3 x 2.4rem */
+  height: 7.2rem;
   overflow: hidden;
   scroll-behavior: smooth;
+  overflow-wrap: anywhere;
+  scrollbar-width: none;
+}
+
+.text-scroll::-webkit-scrollbar {
+  display: none;
+}
+
+.text-scroll span {
+  white-space: pre-wrap;
+}
+
+.pending {
+  color: var(--muted);
+}
+
+.correct {
+  color: var(--good);
+}
+
+.wrong {
+  color: var(--bad);
+  background: rgba(255, 107, 107, 0.2);
+  text-decoration: underline;
+  text-decoration-thickness: 2px;
+  text-underline-offset: 3px;
+}
+
+.current {
+  color: var(--bg);
+  background: var(--diamond);
+  border-radius: 2px;
+  box-shadow: 0 0 0 2px var(--diamond);
 }
