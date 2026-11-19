@@ -1,3 +1,5 @@
+export const IDLE_LIMIT_MS = 12000
+
 export type KeystrokeRecord = {
   key: string
   time: number
@@ -11,7 +13,8 @@ export type TypingState = {
   totalKeystrokes: number
   correctKeystrokes: number
   startTime: number | null // set at GO
-  endTime: number | null
+  endTime: number | null // set when the racer finishes or is disqualified
+  disqualified: boolean
   log: KeystrokeRecord[]
 }
 
@@ -30,6 +33,7 @@ export function createState(text: string): TypingState {
     correctKeystrokes: 0,
     startTime: null,
     endTime: null,
+    disqualified: false,
     log: [],
   }
 }
@@ -55,6 +59,15 @@ export function applyKey(state: TypingState, key: string, now: number): TypingSt
     endTime: position === state.text.length ? now : null,
     log: [...state.log, { key, time: now, correct }],
   }
+}
+
+// Disqualifies the racer if they go too long without typing.
+export function checkIdle(state: TypingState, now: number): TypingState {
+  if (state.startTime === null || state.endTime !== null) return state
+  const lastActivity =
+    state.log.length > 0 ? state.log[state.log.length - 1].time : state.startTime
+  if (now - lastActivity < IDLE_LIMIT_MS) return state
+  return { ...state, disqualified: true, endTime: now }
 }
 
 export function getStats(state: TypingState, now: number): Stats {
