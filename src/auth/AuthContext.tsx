@@ -124,10 +124,15 @@ export function AuthProvider({ children }: { children: ReactNode }) {
         if (email && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) {
           throw new Error('Enter a valid email address.')
         }
-        const { error } = await supabase.auth.updateUser({
+        const { error: authError } = await supabase.auth.updateUser({
           data: { recovery_email: email || null },
         })
-        if (error) throw error
+        if (authError) throw authError
+        const { error: profileError } = await supabase
+          .from('profiles')
+          .update({ recovery_email: email || null, updated_at: new Date().toISOString() })
+          .eq('id', user.id)
+        if (profileError) throw profileError
       },
     }
   }, [session, loading])
