@@ -8,6 +8,7 @@ import {
   startRace,
 } from '../engine/typingEngine'
 import RaceResults, { type ResultRow } from './RaceResults'
+import RaceDashboard from './RaceDashboard'
 import DisqualifiedNotice from './DisqualifiedNotice'
 import './RaceStage.css'
 
@@ -155,6 +156,7 @@ export default function TypingTest() {
       ? BOTS.filter((b) => botFinishMs(b.wpm) < playerFinishMs).length
       : BOTS.filter((b) => botProgress(b.wpm, elapsed) > stats.progress).length
   const place = PLACES[botsAhead]
+  const positionLabel = disqualified ? 'DQ' : started ? place : '-'
 
   const racers: Racer[] = [
     { name: 'You', progress: stats.progress, isYou: true },
@@ -197,25 +199,6 @@ export default function TypingTest() {
 
   return (
     <section>
-      <div className="stats">
-        <div>
-          <span className="label">WPM</span>
-          <strong>{Math.round(stats.wpm)}</strong>
-        </div>
-        <div>
-          <span className="label">Accuracy</span>
-          <strong>{stats.accuracy.toFixed(1)}%</strong>
-        </div>
-        <div>
-          <span className="label">Progress</span>
-          <strong>{Math.round(stats.progress * 100)}%</strong>
-        </div>
-        <div>
-          <span className="label">Position</span>
-          <strong>{disqualified ? 'DQ' : started ? place : '-'}</strong>
-        </div>
-      </div>
-
       <div className="race-stage">
         <div className="track">
           {racers.map((r) => (
@@ -246,41 +229,53 @@ export default function TypingTest() {
         )}
       </div>
 
-      {over ? (
-        finished &&
-        resultsHidden && (
-          <div className="after-race">
-            <button
-              type="button"
-              className="secondary"
-              onClick={() => setResultsHidden(false)}
-            >
-              Show results
-            </button>
-            <button type="button" onClick={newRace}>
-              Race again <span className="key-hint">Enter</span>
-            </button>
+      <RaceDashboard
+        wpm={stats.wpm}
+        accuracy={stats.accuracy}
+        position={positionLabel}
+        progress={stats.progress}
+      >
+        {over ? (
+          <div className="dash-message">
+            <p>
+              {disqualified ? 'You were disqualified.' : 'Race complete.'} Press
+              Enter to race again.
+            </p>
+            {finished && resultsHidden && (
+              <div className="dash-actions">
+                <button
+                  type="button"
+                  className="secondary"
+                  onClick={() => setResultsHidden(false)}
+                >
+                  Show results
+                </button>
+                <button type="button" onClick={newRace}>
+                  Race again <span className="key-hint">Enter</span>
+                </button>
+              </div>
+            )}
           </div>
-        )
-      ) : (
-        <div className="text-box">
-          {started ? (
-            state.text.split('').map((char, i) => {
-              let cls = 'pending'
-              if (i < state.position) cls = 'correct'
-              else if (i === state.position)
-                cls = state.hasError ? 'wrong' : 'current'
-              return (
-                <span key={i} className={cls}>
-                  {char}
-                </span>
-              )
-            })
-          ) : (
-            <span className="pending">Get ready...</span>
-          )}
-        </div>
-      )}
+        ) : (
+          <div className="text-box">
+            {started ? (
+              state.text.split('').map((char, i) => {
+                let cls = 'pending'
+                if (i < state.position) cls = 'correct'
+                else if (i === state.position)
+                  cls = state.hasError ? 'wrong' : 'current'
+                return (
+                  <span key={i} className={cls}>
+                    {char}
+                  </span>
+                )
+              })
+            ) : (
+              <span className="pending">Get ready...</span>
+            )}
+          </div>
+        )}
+      </RaceDashboard>
     </section>
   )
 }
