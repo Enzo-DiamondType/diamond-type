@@ -10,10 +10,13 @@ import {
 import RaceResults, { type ResultRow } from './RaceResults'
 import RaceDashboard from './RaceDashboard'
 import DisqualifiedNotice from './DisqualifiedNotice'
+import TypingText from './TypingText'
 import './RaceStage.css'
 
+// Test passage, long enough to see the scrolling. Later, passages come from
+// the text library and are sized to each racer's speed.
 const SAMPLE_TEXT =
-  'Diamond Type is built one race at a time. Stay calm, keep your eyes on the words, and let your fingers find their rhythm. Every clean word brings you closer to the finish line.'
+  'Every great racer learns the same lesson: speed is built on calm. Keep your shoulders loose, your wrists steady, and your eyes a few words ahead of your fingers. When a mistake slips in, do not panic. Find the right key and keep moving, because a clean rhythm beats a frantic sprint every time.'
 
 const CAR_SRC = '/cars/starter.png'
 const CAR_WIDTH = 110
@@ -257,23 +260,12 @@ export default function TypingTest() {
             )}
           </div>
         ) : (
-          <div className="text-box">
-            {started ? (
-              state.text.split('').map((char, i) => {
-                let cls = 'pending'
-                if (i < state.position) cls = 'correct'
-                else if (i === state.position)
-                  cls = state.hasError ? 'wrong' : 'current'
-                return (
-                  <span key={i} className={cls}>
-                    {char}
-                  </span>
-                )
-              })
-            ) : (
-              <span className="pending">Get ready...</span>
-            )}
-          </div>
+          <TypingText
+            text={state.text}
+            position={state.position}
+            hasError={state.hasError}
+            started={started}
+          />
         )}
       </RaceDashboard>
     </section>
