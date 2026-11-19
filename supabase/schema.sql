@@ -50,3 +50,7 @@ drop trigger if exists on_auth_user_created on auth.users;
 create trigger on_auth_user_created
   after insert on auth.users
   for each row execute procedure public.handle_new_user();
+
+-- Prevent direct PostgREST/RPC execution of this trigger-only function.
+-- The auth.users trigger continues to invoke it automatically.
+revoke execute on function public.handle_new_user() from public, anon, authenticated;
