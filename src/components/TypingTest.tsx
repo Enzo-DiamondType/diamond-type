@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState } from 'react'
+import { useCallback, useEffect, useRef, useState } from 'react'
 import {
   IDLE_LIMIT_MS,
   applyKey,
@@ -7,48 +7,72 @@ import {
   getStats,
   startRace,
 } from '../engine/typingEngine'
+import { choosePassage } from '../engine/passages'
+import { getAverageWpm, recordCompletedRace } from '../engine/raceHistory'
 import RaceResults, { type ResultRow } from './RaceResults'
 import RaceDashboard from './RaceDashboard'
 import DisqualifiedNotice from './DisqualifiedNotice'
 import TypingText from './TypingText'
 import './RaceStage.css'
 
-// Test passage, long enough to see the scrolling. Later, passages come from
-// the text library and are sized to each racer's speed.
-const SAMPLE_TEXT =
-  'Every great racer learns the same lesson: speed is built on calm. Keep your shoulders loose, your wrists steady, and your eyes a few words ahead of your fingers. When a mistake slips in, do not panic. Find the right key and keep moving, because a clean rhythm beats a frantic sprint every time.'
-
 const CAR_SRC = '/cars/starter.png'
 const CAR_WIDTH = 110
 const FINISH_WIDTH = 14
-
-// Placeholder bots. Change the wpm numbers to make them faster or slower.
-// Later, bot speeds will be based on the player's own average WPM, and
-// bots will get randomly chosen cars and names.
-const BOTS = [
-  { name: 'Bot Nova', wpm: 35, tint: 'sepia(1) saturate(5) hue-rotate(170deg)' },
-  { name: 'Bot Ember', wpm: 50, tint: 'sepia(1) saturate(5) hue-rotate(-20deg)' },
-  { name: 'Bot Mint', wpm: 65, tint: 'sepia(1) saturate(5) hue-rotate(80deg)' },
-  { name: 'Bot Violet', wpm: 80, tint: 'sepia(1) saturate(5) hue-rotate(230deg)' },
-]
-
 const PLACES = ['1st', '2nd', '3rd', '4th', '5th']
 
-function botProgress(wpm: number, elapsedMs: number) {
-  return Math.min(1, ((elapsedMs / 60000) * wpm * 5) / SAMPLE_TEXT.length)
+type Bot = {
+  name: string
+  wpm: number
+  accuracy: number
+  finishMs: number
+  tint: string
 }
-
-function botFinishMs(wpm: number) {
-  return (SAMPLE_TEXT.length / 5 / wpm) * 60000
-}
-
-const SLOWEST_BOT_MS = Math.max(...BOTS.map((b) => botFinishMs(b.wpm)))
 
 type Racer = {
   name: string
   progress: number
   isYou: boolean
   filter?: string
+}
+
+const BOT_NAMES = ['Nova', 'Ember', 'Mint', 'Violet']
+const BOT_TINTS = [
+  'sepia(1) saturate(5) hue-rotate(170deg)',
+  'sepia(1) saturate(5) hue-rotate(-20deg)',
+  'sepia(1) saturate(5) hue-rotate(80deg)',
+  'sepia(1) saturate(5) hue-rotate(230deg)',
+]
+
+function randomBetween(min: number, max: number): number {
+  return min + Math.random() * (max - min)
+}
+
+function createBots(targetWpm: number, textLength: number): Bot[] {
+  const multipliers = [0.76, 0.91, 1.07, 1.22]
+
+  return BOT_NAMES.map((name, index) => {
+    const variation = randomBetween(0.94, 1.06)
+    const wpm = Math.min(
+      180,
+      Math.max(15, targetWpm * multipliers[index] * variation),
+    )
+    // Bot accuracy slightly affects its effective completion speed.
+    const accuracy = randomBetween(94, 99.5)
+    const effectiveWpm = wpm * (accuracy / 100)
+    const finishMs = (textLength / 5 / effectiveWpm) * 60_000
+
+    return {
+      name: `Bot ${name}`,
+      wpm,
+      accuracy,
+      finishMs,
+      tint: BOT_TINTS[index],
+    }
+  })
+}
+
+function botProgress(bot: Bot, elapsedMs: number): number {
+  return Math.min(1, Math.max(0, elapsedMs / bot.finishMs))
 }
 
 function Lane({ racer }: { racer: Racer }) {
@@ -61,6 +85,7 @@ function Lane({ racer }: { racer: Racer }) {
           className="car"
           src={CAR_SRC}
           alt=""
+          draggable={false}
           style={{
             width: CAR_WIDTH,
             left: `calc(${racer.progress} * (100% - ${CAR_WIDTH + FINISH_WIDTH}px))`,
@@ -73,48 +98,80 @@ function Lane({ racer }: { racer: Racer }) {
 }
 
 export default function TypingTest() {
-  const [state, setState] = useState(() => createState(SAMPLE_TEXT))
+  const [averageWpm, setAverageWpm] = useState(() => getAverageWpm())
+  const [passage, setPassage] = useState(() => choosePassage(getAverageWpm()))
+  const [bots, setBots] = useState(() =>
+    createBots(getAverageWpm(), passage.text.length),
+  )
+  const [state, setState] = useState(() => createState(passage.text))
   const [now, setNow] = useState(0)
   const [countdown, setCountdown] = useState<number | null>(3)
   const [showGo, setShowGo] = useState(false)
   const [resultsHidden, setResultsHidden] = useState(false)
   const [round, setRound] = useState(0)
+  const recordedRoundRef = useRef<number | null>(null)
 
   const newRace = useCallback(() => {
-    setState(createState(SAMPLE_TEXT))
+    const nextAverage = getAverageWpm()
+    const nextPassage = choosePassage(nextAverage)
+    const nextBots = createBots(nextAverage, nextPassage.text.length)
+
+    setAverageWpm(nextAverage)
+    setPassage(nextPassage)
+    setBots(nextBots)
+    setState(createState(nextPassage.text))
     setNow(0)
     setShowGo(false)
     setResultsHidden(false)
     setCountdown(3)
-    setRound((r) => r + 1)
+    setRound((current) => current + 1)
   }, [])
 
-  // Typing input
+  // Keyboard input is accepted only during an active race.
   useEffect(() => {
-    function onKeyDown(e: KeyboardEvent) {
-      if (e.ctrlKey || e.metaKey || e.altKey) return
-      if (e.key.length === 1) e.preventDefault()
+    function onKeyDown(event: KeyboardEvent) {
+      if (event.ctrlKey || event.metaKey || event.altKey) return
+
+      const target = event.target
+      if (
+        target instanceof HTMLElement &&
+        (target.isContentEditable ||
+          ['INPUT', 'TEXTAREA', 'SELECT', 'BUTTON'].includes(target.tagName))
+      ) {
+        return
+      }
+
+      if (event.key.length !== 1) return
+      if (state.startTime === null || state.endTime !== null) return
+
+      event.preventDefault()
       const time = performance.now()
-      setState((prev) => applyKey(prev, e.key, time))
+      setState((previous) => applyKey(previous, event.key, time))
     }
+
     window.addEventListener('keydown', onKeyDown)
     return () => window.removeEventListener('keydown', onKeyDown)
-  }, [])
+  }, [state.startTime, state.endTime])
 
-  // The 3-2-1 countdown runs automatically at the start of every race.
+  // Each race gets one clean countdown. Timers are always cleaned up on restart.
   useEffect(() => {
+    setCountdown(3)
+    setShowGo(false)
+
     const timers = [
       window.setTimeout(() => setCountdown(2), 1000),
       window.setTimeout(() => setCountdown(1), 2000),
       window.setTimeout(() => {
-        const t = performance.now()
+        const time = performance.now()
         setCountdown(null)
-        setState((prev) => startRace(prev, t))
+        setState((previous) => startRace(previous, time))
+        setNow(time)
         setShowGo(true)
       }, 3000),
       window.setTimeout(() => setShowGo(false), 3700),
     ]
-    return () => timers.forEach((id) => window.clearTimeout(id))
+
+    return () => timers.forEach((timer) => window.clearTimeout(timer))
   }, [round])
 
   const started = state.startTime !== null
@@ -122,57 +179,80 @@ export default function TypingTest() {
   const disqualified = state.disqualified
   const finished = over && !disqualified
   const startTime = state.startTime ?? 0
-  const active = started && !(over && now - startTime >= SLOWEST_BOT_MS)
+  const elapsed = started ? Math.max(0, now - startTime) : 0
 
-  // Clock tick: moves the bots and checks for inactivity.
   useEffect(() => {
-    if (!active) return
-    const id = window.setInterval(() => {
-      const t = performance.now()
-      setNow(t)
-      setState((prev) => checkIdle(prev, t))
-    }, 100)
-    return () => window.clearInterval(id)
-  }, [active])
+    if (!started || over) return
 
-  // Enter starts the next race once this one is over.
+    const timer = window.setInterval(() => {
+      const time = performance.now()
+      setNow(time)
+      setState((previous) => checkIdle(previous, time))
+    }, 100)
+
+    return () => window.clearInterval(timer)
+  }, [started, over])
+
+  useEffect(() => {
+    if (!finished || recordedRoundRef.current === round) return
+
+    recordedRoundRef.current = round
+    const completedStats = getStats(state, now)
+    recordCompletedRace(completedStats.wpm)
+    setAverageWpm(getAverageWpm())
+  }, [finished, round, state, now])
+
   useEffect(() => {
     if (!over) return
-    function onEnter(e: KeyboardEvent) {
-      if (e.key !== 'Enter' || e.repeat) return
-      e.preventDefault()
+
+    function onEnter(event: KeyboardEvent) {
+      if (event.key !== 'Enter' || event.repeat) return
+      const target = event.target
+      if (
+        target instanceof HTMLElement &&
+        (target.isContentEditable ||
+          ['INPUT', 'TEXTAREA', 'SELECT', 'BUTTON'].includes(target.tagName))
+      ) {
+        return
+      }
+      event.preventDefault()
       newRace()
     }
+
     window.addEventListener('keydown', onEnter)
     return () => window.removeEventListener('keydown', onEnter)
   }, [over, newRace])
 
   const stats = getStats(state, now)
-  const elapsed = started ? Math.max(0, now - startTime) : 0
-
   const playerFinishMs =
     finished && state.startTime !== null && state.endTime !== null
       ? state.endTime - state.startTime
       : null
+
   const botsAhead =
     playerFinishMs !== null
-      ? BOTS.filter((b) => botFinishMs(b.wpm) < playerFinishMs).length
-      : BOTS.filter((b) => botProgress(b.wpm, elapsed) > stats.progress).length
-  const place = PLACES[botsAhead]
-  const positionLabel = disqualified ? 'DQ' : started ? place : '-'
+      ? bots.filter((bot) => bot.finishMs < playerFinishMs).length
+      : bots.filter((bot) => botProgress(bot, elapsed) > stats.progress).length
+
+  const positionLabel = disqualified
+    ? 'DQ'
+    : started
+      ? PLACES[Math.min(4, botsAhead)]
+      : '-'
 
   const racers: Racer[] = [
     { name: 'You', progress: stats.progress, isYou: true },
-    ...BOTS.map((b) => ({
-      name: b.name,
-      progress: botProgress(b.wpm, elapsed),
+    ...bots.map((bot) => ({
+      name: bot.name,
+      progress: botProgress(bot, elapsed),
       isYou: false,
-      filter: b.tint,
+      filter: bot.tint,
     })),
   ]
 
   const errors = state.totalKeystrokes - state.correctKeystrokes
   const points = Math.round((100 + stats.wpm / 2) * (stats.accuracy / 100))
+
   const rows: ResultRow[] =
     finished && playerFinishMs !== null
       ? [
@@ -185,15 +265,15 @@ export default function TypingTest() {
             timeMs: playerFinishMs,
             errors,
           },
-          ...BOTS.map((b) => ({
-            name: b.name,
+          ...bots.map((bot) => ({
+            name: bot.name,
             isYou: false,
             isBot: true,
-            wpm: b.wpm,
-            accuracy: null,
-            timeMs: botFinishMs(b.wpm),
+            wpm: bot.wpm,
+            accuracy: bot.accuracy,
+            timeMs: bot.finishMs,
             errors: null,
-            filter: b.tint,
+            filter: bot.tint,
           })),
         ]
       : []
@@ -201,13 +281,17 @@ export default function TypingTest() {
   const overlay = countdown !== null ? countdown : showGo ? 'GO!' : null
 
   return (
-    <section>
+    <section className="race-page">
       <div className="race-stage">
-        <div className="track">
-          {racers.map((r) => (
-            <Lane key={r.name} racer={r} />
+        <div className="track" aria-label="Race track">
+          {racers.map((racer) => (
+            <Lane key={racer.name} racer={racer} />
           ))}
-          {overlay !== null && <div className="countdown">{overlay}</div>}
+          {overlay !== null && (
+            <div className="countdown" aria-live="assertive">
+              {overlay}
+            </div>
+          )}
         </div>
 
         <RaceDashboard
@@ -219,7 +303,9 @@ export default function TypingTest() {
           {over ? (
             <div className="dash-message">
               <p>
-                {disqualified ? 'You were disqualified.' : 'Race complete.'}{' '}
+                {disqualified
+                  ? 'You were disqualified.'
+                  : 'Race complete.'}{' '}
                 Press Enter to race again.
               </p>
               {finished && resultsHidden && (
@@ -268,6 +354,11 @@ export default function TypingTest() {
           </div>
         )}
       </div>
+
+      <p className="race-hint">
+        Practice target: about 30 seconds per race · Bot difficulty uses your
+        recent average of {Math.round(averageWpm)} WPM
+      </p>
     </section>
   )
 }
