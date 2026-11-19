@@ -1,11 +1,14 @@
-import { useEffect, useState, type MouseEvent } from 'react'
+import { useCallback, useEffect, useState } from 'react'
 import {
+  IDLE_LIMIT_MS,
   applyKey,
+  checkIdle,
   createState,
   getStats,
   startRace,
 } from '../engine/typingEngine'
 import RaceResults, { type ResultRow } from './RaceResults'
+import DisqualifiedNotice from './DisqualifiedNotice'
 import './RaceStage.css'
 
 const SAMPLE_TEXT =
@@ -16,7 +19,8 @@ const CAR_WIDTH = 110
 const FINISH_WIDTH = 14
 
 // Placeholder bots. Change the wpm numbers to make them faster or slower.
-// Later, bot speeds will be based on the player's own average WPM.
+// Later, bot speeds will be based on the player's own average WPM, and
+// bots will get randomly chosen cars and names.
 const BOTS = [
   { name: 'Bot Nova', wpm: 35, tint: 'sepia(1) saturate(5) hue-rotate(170deg)' },
   { name: 'Bot Ember', wpm: 50, tint: 'sepia(1) saturate(5) hue-rotate(-20deg)' },
@@ -67,10 +71,21 @@ function Lane({ racer }: { racer: Racer }) {
 export default function TypingTest() {
   const [state, setState] = useState(() => createState(SAMPLE_TEXT))
   const [now, setNow] = useState(0)
-  const [countdown, setCountdown] = useState<number | null>(null)
+  const [countdown, setCountdown] = useState<number | null>(3)
   const [showGo, setShowGo] = useState(false)
   const [resultsHidden, setResultsHidden] = useState(false)
+  const [round, setRound] = useState(0)
 
+  const newRace = useCallback(() => {
+    setState(createState(SAMPLE_TEXT))
+    setNow(0)
+    setShowGo(false)
+    setResultsHidden(false)
+    setCountdown(3)
+    setRound((r) => r + 1)
+  }, [])
+
+  // Typing input
   useEffect(() => {
     function onKeyDown(e: KeyboardEvent) {
       if (e.ctrlKey || e.metaKey || e.altKey) return
@@ -82,39 +97,57 @@ export default function TypingTest() {
     return () => window.removeEventListener('keydown', onKeyDown)
   }, [])
 
-  const started = state.startTime !== null
-  const finished = state.endTime !== null
-  const startTime = state.startTime ?? 0
-  const active = started && !(finished && now - startTime >= SLOWEST_BOT_MS)
+  // The 3-2-1 countdown runs automatically at the start of every race.
+  useEffect(() => {
+    const timers = [
+      window.setTimeout(() => setCountdown(2), 1000),
+      window.setTimeout(() => setCountdown(1), 2000),
+      window.setTimeout(() => {
+        const t = performance.now()
+        setCountdown(null)
+        setState((prev) => startRace(prev, t))
+        setShowGo(true)
+      }, 3000),
+      window.setTimeout(() => setShowGo(false), 3700),
+    ]
+    return () => timers.forEach((id) => window.clearTimeout(id))
+  }, [round])
 
+  const started = state.startTime !== null
+  const over = state.endTime !== null
+  const disqualified = state.disqualified
+  const finished = over && !disqualified
+  const startTime = state.startTime ?? 0
+  const active = started && !(over && now - startTime >= SLOWEST_BOT_MS)
+
+  // Clock tick: moves the bots and checks for inactivity.
   useEffect(() => {
     if (!active) return
-    const id = window.setInterval(() => setNow(performance.now()), 100)
+    const id = window.setInterval(() => {
+      const t = performance.now()
+      setNow(t)
+      setState((prev) => checkIdle(prev, t))
+    }, 100)
     return () => window.clearInterval(id)
   }, [active])
 
-  function handleStart(e: MouseEvent<HTMLButtonElement>) {
-    e.currentTarget.blur()
-    setState(createState(SAMPLE_TEXT))
-    setNow(0)
-    setShowGo(false)
-    setResultsHidden(false)
-    setCountdown(3)
-    window.setTimeout(() => setCountdown(2), 1000)
-    window.setTimeout(() => setCountdown(1), 2000)
-    window.setTimeout(() => {
-      setCountdown(null)
-      setState((prev) => startRace(prev, performance.now()))
-      setShowGo(true)
-      window.setTimeout(() => setShowGo(false), 700)
-    }, 3000)
-  }
+  // Enter starts the next race once this one is over.
+  useEffect(() => {
+    if (!over) return
+    function onEnter(e: KeyboardEvent) {
+      if (e.key !== 'Enter' || e.repeat) return
+      e.preventDefault()
+      newRace()
+    }
+    window.addEventListener('keydown', onEnter)
+    return () => window.removeEventListener('keydown', onEnter)
+  }, [over, newRace])
 
   const stats = getStats(state, now)
   const elapsed = started ? Math.max(0, now - startTime) : 0
 
   const playerFinishMs =
-    state.endTime !== null && state.startTime !== null
+    finished && state.startTime !== null && state.endTime !== null
       ? state.endTime - state.startTime
       : null
   const botsAhead =
@@ -179,7 +212,7 @@ export default function TypingTest() {
         </div>
         <div>
           <span className="label">Position</span>
-          <strong>{started ? place : '-'}</strong>
+          <strong>{disqualified ? 'DQ' : started ? place : '-'}</strong>
         </div>
       </div>
 
@@ -197,14 +230,24 @@ export default function TypingTest() {
               rows={rows}
               carSrc={CAR_SRC}
               points={points}
-              onRaceAgain={handleStart}
+              onRaceAgain={newRace}
               onMinimize={() => setResultsHidden(true)}
+            />
+          </div>
+        )}
+
+        {disqualified && (
+          <div className="results-overlay">
+            <DisqualifiedNotice
+              idleSeconds={IDLE_LIMIT_MS / 1000}
+              onRaceAgain={newRace}
             />
           </div>
         )}
       </div>
 
-      {finished ? (
+      {over ? (
+        finished &&
         resultsHidden && (
           <div className="after-race">
             <button
@@ -214,43 +257,29 @@ export default function TypingTest() {
             >
               Show results
             </button>
-            <button type="button" onClick={handleStart}>
-              Race again
+            <button type="button" onClick={newRace}>
+              Race again <span className="key-hint">Enter</span>
             </button>
           </div>
         )
       ) : (
-        <>
-          <div className="text-box">
-            {started ? (
-              state.text.split('').map((char, i) => {
-                let cls = 'pending'
-                if (i < state.position) cls = 'correct'
-                else if (i === state.position)
-                  cls = state.hasError ? 'wrong' : 'current'
-                return (
-                  <span key={i} className={cls}>
-                    {char}
-                  </span>
-                )
-              })
-            ) : (
-              <span className="pending">
-                {countdown !== null
-                  ? 'Get ready...'
-                  : 'Press Start race when you are ready.'}
-              </span>
-            )}
-          </div>
-
-          <button
-            type="button"
-            onClick={handleStart}
-            disabled={countdown !== null}
-          >
-            {started ? 'Restart' : 'Start race'}
-          </button>
-        </>
+        <div className="text-box">
+          {started ? (
+            state.text.split('').map((char, i) => {
+              let cls = 'pending'
+              if (i < state.position) cls = 'correct'
+              else if (i === state.position)
+                cls = state.hasError ? 'wrong' : 'current'
+              return (
+                <span key={i} className={cls}>
+                  {char}
+                </span>
+              )
+            })
+          ) : (
+            <span className="pending">Get ready...</span>
+          )}
+        </div>
       )}
     </section>
   )
