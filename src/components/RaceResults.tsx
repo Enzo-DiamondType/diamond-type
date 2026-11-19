@@ -1,4 +1,3 @@
-import type { MouseEvent } from 'react'
 import './RaceResults.css'
 
 export type ResultRow = {
@@ -16,7 +15,7 @@ type Props = {
   rows: ResultRow[]
   carSrc: string
   points: number
-  onRaceAgain: (e: MouseEvent<HTMLButtonElement>) => void
+  onRaceAgain: () => void
   onMinimize: () => void
 }
 
@@ -106,9 +105,14 @@ export default function RaceResults({
           <span className="points-label">Points earned</span>
           <strong className="points-value">{points}</strong>
         </div>
-        <button type="button" onClick={onRaceAgain}>
-          Race again
-        </button>
+        <div className="results-actions">
+          <button type="button" className="secondary" disabled title="Coming soon">
+            Garage
+          </button>
+          <button type="button" onClick={onRaceAgain}>
+            Race again <span className="key-hint">Enter</span>
+          </button>
+        </div>
       </footer>
     </div>
   )
