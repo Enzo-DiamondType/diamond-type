@@ -1,0 +1,6 @@
+.text-scroll {
+  position: relative;
+  height: 7.2rem; /* exactly three lines: 3 x 2.4rem */
+  overflow: hidden;
+  scroll-behavior: smooth;
+}
