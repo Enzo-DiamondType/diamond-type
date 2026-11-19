@@ -210,6 +210,43 @@ export default function TypingTest() {
           {overlay !== null && <div className="countdown">{overlay}</div>}
         </div>
 
+        <RaceDashboard
+          wpm={stats.wpm}
+          accuracy={stats.accuracy}
+          position={positionLabel}
+          progress={stats.progress}
+        >
+          {over ? (
+            <div className="dash-message">
+              <p>
+                {disqualified ? 'You were disqualified.' : 'Race complete.'}{' '}
+                Press Enter to race again.
+              </p>
+              {finished && resultsHidden && (
+                <div className="dash-actions">
+                  <button
+                    type="button"
+                    className="secondary"
+                    onClick={() => setResultsHidden(false)}
+                  >
+                    Show results
+                  </button>
+                  <button type="button" onClick={newRace}>
+                    Race again <span className="key-hint">Enter</span>
+                  </button>
+                </div>
+              )}
+            </div>
+          ) : (
+            <TypingText
+              text={state.text}
+              position={state.position}
+              hasError={state.hasError}
+              started={started}
+            />
+          )}
+        </RaceDashboard>
+
         {finished && !resultsHidden && (
           <div className="results-overlay">
             <RaceResults
@@ -231,43 +268,6 @@ export default function TypingTest() {
           </div>
         )}
       </div>
-
-      <RaceDashboard
-        wpm={stats.wpm}
-        accuracy={stats.accuracy}
-        position={positionLabel}
-        progress={stats.progress}
-      >
-        {over ? (
-          <div className="dash-message">
-            <p>
-              {disqualified ? 'You were disqualified.' : 'Race complete.'} Press
-              Enter to race again.
-            </p>
-            {finished && resultsHidden && (
-              <div className="dash-actions">
-                <button
-                  type="button"
-                  className="secondary"
-                  onClick={() => setResultsHidden(false)}
-                >
-                  Show results
-                </button>
-                <button type="button" onClick={newRace}>
-                  Race again <span className="key-hint">Enter</span>
-                </button>
-              </div>
-            )}
-          </div>
-        ) : (
-          <TypingText
-            text={state.text}
-            position={state.position}
-            hasError={state.hasError}
-            started={started}
-          />
-        )}
-      </RaceDashboard>
     </section>
   )
 }
