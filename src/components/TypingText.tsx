@@ -8,37 +8,50 @@ type Props = {
   started: boolean
 }
 
-export default function TypingText({ text, position, hasError, started }: Props) {
+export default function TypingText({
+  text,
+  position,
+  hasError,
+  started,
+}: Props) {
   const scrollRef = useRef<HTMLDivElement>(null)
   const currentRef = useRef<HTMLSpanElement>(null)
 
-  // Keeps the line you are typing on in view. As you move down, the text
-  // scrolls so you always see the line above and the line below.
   useEffect(() => {
     const box = scrollRef.current
     const current = currentRef.current
     if (!box || !current) return
-    const lineHeight = parseFloat(getComputedStyle(box).lineHeight)
-    if (Number.isNaN(lineHeight)) return
-    const line = Math.round(current.offsetTop / lineHeight)
-    box.scrollTop = Math.max(0, line - 1) * lineHeight
-  }, [position])
+
+    const lineHeight = Number.parseFloat(getComputedStyle(box).lineHeight)
+    if (!Number.isFinite(lineHeight) || lineHeight <= 0) return
+
+    const relativeTop = current.offsetTop - box.offsetTop
+    const currentLine = Math.max(0, Math.floor(relativeTop / lineHeight))
+    const targetScroll = Math.max(0, (currentLine - 1) * lineHeight)
+
+    if (Math.abs(box.scrollTop - targetScroll) > lineHeight / 2) {
+      box.scrollTo({ top: targetScroll, behavior: 'smooth' })
+    }
+  }, [position, started])
 
   return (
-    <div className="text-box">
+    <div className="text-box" aria-label="Typing passage">
       <div className="text-scroll" ref={scrollRef}>
         {started ? (
-          text.split('').map((char, i) => {
-            let cls = 'pending'
-            if (i < position) cls = 'correct'
-            else if (i === position) cls = hasError ? 'wrong' : 'current'
+          text.split('').map((character, index) => {
+            let className = 'pending'
+            if (index < position) className = 'correct'
+            else if (index === position) {
+              className = hasError ? 'wrong' : 'current'
+            }
+
             return (
               <span
-                key={i}
-                className={cls}
-                ref={i === position ? currentRef : null}
+                key={`${index}-${character}`}
+                className={className}
+                ref={index === position ? currentRef : null}
               >
-                {char}
+                {character}
               </span>
             )
           })
