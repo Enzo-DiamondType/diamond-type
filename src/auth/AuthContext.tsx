@@ -187,11 +187,23 @@ export function AuthProvider({ children }: { children: ReactNode }) {
           throw new Error('Enter a valid email address.')
         }
         if (!currentPassword) throw new Error('Enter your current password to verify this change.')
-        const { error: reauthError } = await supabase.auth.signInWithPassword({
-          email: user.email,
-          password: currentPassword,
+        const accountUsername =
+          typeof user.user_metadata?.username === 'string'
+            ? user.user_metadata.username
+            : ''
+        if (!accountUsername) throw new Error('Your account username could not be verified. Please sign out and sign in again.')
+
+        const { data: reauthData, error: reauthError } = await supabase.functions.invoke('username-sign-in', {
+          body: { username: accountUsername, password: currentPassword },
         })
-        if (reauthError) throw new Error('Your current password is incorrect.')
+        if (reauthError || !reauthData?.access_token || !reauthData?.refresh_token) {
+          throw new Error('Your current password is incorrect.')
+        }
+        const { error: sessionError } = await supabase.auth.setSession({
+          access_token: reauthData.access_token,
+          refresh_token: reauthData.refresh_token,
+        })
+        if (sessionError) throw sessionError
         const { error } = await supabase.auth.updateUser(
           { email },
           { emailRedirectTo: `${window.location.origin}/?email-verified=1` },
