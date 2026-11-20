@@ -60,16 +60,22 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       setSession(nextSession)
       if (event === 'PASSWORD_RECOVERY') setPasswordRecovery(true)
 
-      if (event === 'USER_UPDATED' && nextSession?.user.email) {
+      if (
+        (event === 'USER_UPDATED' || event === 'SIGNED_IN' || event === 'INITIAL_SESSION') &&
+        nextSession?.user.email
+      ) {
         const verifiedEmail = nextSession.user.email
+        const userId = nextSession.user.id
         if (!verifiedEmail.toLowerCase().endsWith(`@${LOGIN_DOMAIN}`)) {
-          void supabase
-            .from('profiles')
-            .update({
-              recovery_email: verifiedEmail,
-              updated_at: new Date().toISOString(),
-            })
-            .eq('id', nextSession.user.id)
+          window.setTimeout(() => {
+            void supabase
+              .from('profiles')
+              .update({
+                recovery_email: verifiedEmail,
+                updated_at: new Date().toISOString(),
+              })
+              .eq('id', userId)
+          }, 0)
         }
       }
     })
