@@ -48,18 +48,19 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     if (new URLSearchParams(window.location.search).get('password-recovery') === '1') {
       setPasswordRecovery(true)
     }
-    if (!supabase) {
+    const supabaseClient = supabase
+    if (!supabaseClient) {
       setLoading(false)
       return
     }
 
-    supabase.auth.getSession().then(({ data, error }) => {
+    supabaseClient.auth.getSession().then(({ data, error }) => {
       if (error) console.error('Could not restore session:', error.message)
       setSession(data.session)
       setLoading(false)
     })
 
-    const { data } = supabase.auth.onAuthStateChange((event, nextSession) => {
+    const { data } = supabaseClient.auth.onAuthStateChange((event, nextSession) => {
       setSession(nextSession)
       if (event === 'PASSWORD_RECOVERY') setPasswordRecovery(true)
 
@@ -71,7 +72,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
         const userId = nextSession.user.id
         if (!verifiedEmail.toLowerCase().endsWith(`@${LOGIN_DOMAIN}`)) {
           window.setTimeout(() => {
-            void supabase
+            void supabaseClient
               .from('profiles')
               .update({
                 recovery_email: verifiedEmail,
