@@ -15,16 +15,18 @@ type AuthValue = {
   username: string | null
   loading: boolean
   configured: boolean
+  passwordRecovery: boolean
   signIn: (username: string, password: string) => Promise<void>
   signUp: (username: string, password: string, recoveryEmail?: string) => Promise<void>
+  requestPasswordReset: (username: string) => Promise<void>
+  completePasswordReset: (password: string) => Promise<void>
+  finishPasswordRecovery: () => void
   signOut: () => Promise<void>
   updateUsername: (username: string) => Promise<void>
-  updateRecoveryEmail: (email: string) => Promise<void>
+  updateRecoveryEmail: (email: string, currentPassword: string) => Promise<void>
 }
 
 const AuthContext = createContext<AuthValue | null>(null)
-// Reserved example.com domain keeps username-based login addresses syntactically valid
-// without requiring users to own or receive mail at an email address.
 const LOGIN_DOMAIN = 'example.com'
 
 function loginAddress(username: string) {
@@ -40,6 +42,7 @@ function validateUsername(username: string) {
 export function AuthProvider({ children }: { children: ReactNode }) {
   const [session, setSession] = useState<Session | null>(null)
   const [loading, setLoading] = useState(true)
+  const [passwordRecovery, setPasswordRecovery] = useState(false)
 
   useEffect(() => {
     if (!supabase) {
@@ -53,8 +56,22 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       setLoading(false)
     })
 
-    const { data } = supabase.auth.onAuthStateChange((_event, nextSession) => {
+    const { data } = supabase.auth.onAuthStateChange((event, nextSession) => {
       setSession(nextSession)
+      if (event === 'PASSWORD_RECOVERY') setPasswordRecovery(true)
+
+      if (event === 'USER_UPDATED' && nextSession?.user.email) {
+        const verifiedEmail = nextSession.user.email
+        if (!verifiedEmail.toLowerCase().endsWith(`@${LOGIN_DOMAIN}`)) {
+          void supabase
+            .from('profiles')
+            .update({
+              recovery_email: verifiedEmail,
+              updated_at: new Date().toISOString(),
+            })
+            .eq('id', nextSession.user.id)
+        }
+      }
     })
 
     return () => data.subscription.unsubscribe()
@@ -73,14 +90,22 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       username,
       loading,
       configured: isSupabaseConfigured,
+      passwordRecovery,
       async signIn(usernameInput, password) {
         if (!supabase) throw new Error('Supabase is not configured yet.')
         validateUsername(usernameInput)
-        const { error } = await supabase.auth.signInWithPassword({
-          email: loginAddress(usernameInput),
-          password,
+        const { data, error } = await supabase.functions.invoke('username-sign-in', {
+          body: { username: usernameInput.trim(), password },
         })
         if (error) throw error
+        if (!data?.access_token || !data?.refresh_token) {
+          throw new Error(data?.error || 'Unable to sign in. Check your username and password.')
+        }
+        const { error: sessionError } = await supabase.auth.setSession({
+          access_token: data.access_token,
+          refresh_token: data.refresh_token,
+        })
+        if (sessionError) throw sessionError
       },
       async signUp(usernameInput, password, recoveryEmail) {
         if (!supabase) throw new Error('Supabase is not configured yet.')
@@ -97,14 +122,39 @@ export function AuthProvider({ children }: { children: ReactNode }) {
           options: {
             data: {
               username: usernameInput.trim(),
-              recovery_email: email || null,
+              recovery_email: null,
+              pending_recovery_email: email || null,
             },
           },
         })
         if (error) throw error
         if (!data.session) {
-          throw new Error('Supabase requires email confirmation for this setup. Disable email confirmations in Supabase Authentication settings, then try again.')
+          throw new Error('Your account was created, but automatic sign-in did not complete. Try logging in.')
         }
+        if (email) {
+          throw new Error('Your account is ready. Add and verify your recovery email from Account Settings after signing in.')
+        }
+      },
+      async requestPasswordReset(usernameInput) {
+        if (!supabase) throw new Error('Supabase is not configured yet.')
+        validateUsername(usernameInput)
+        const { error } = await supabase.functions.invoke('request-password-reset', {
+          body: {
+            username: usernameInput.trim(),
+            redirectTo: `${window.location.origin}/?password-recovery=1`,
+          },
+        })
+        if (error) throw error
+      },
+      async completePasswordReset(password) {
+        if (!supabase) throw new Error('Supabase is not configured yet.')
+        if (password.length < 8) throw new Error('Your password must be at least 8 characters.')
+        const { error } = await supabase.auth.updateUser({ password })
+        if (error) throw error
+        setPasswordRecovery(false)
+      },
+      finishPasswordRecovery() {
+        setPasswordRecovery(false)
       },
       async signOut() {
         if (!supabase) return
@@ -115,29 +165,35 @@ export function AuthProvider({ children }: { children: ReactNode }) {
         if (!supabase || !user) throw new Error('You must be logged in.')
         validateUsername(nextUsername)
         const { error } = await supabase.auth.updateUser({
-          email: loginAddress(nextUsername),
           data: { username: nextUsername.trim() },
         })
         if (error) throw error
-      },
-      async updateRecoveryEmail(emailInput) {
-        if (!supabase || !user) throw new Error('You must be logged in.')
-        const email = emailInput.trim()
-        if (email && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) {
-          throw new Error('Enter a valid email address.')
-        }
-        const { error: authError } = await supabase.auth.updateUser({
-          data: { recovery_email: email || null },
-        })
-        if (authError) throw authError
         const { error: profileError } = await supabase
           .from('profiles')
-          .update({ recovery_email: email || null, updated_at: new Date().toISOString() })
+          .update({ username: nextUsername.trim(), updated_at: new Date().toISOString() })
           .eq('id', user.id)
         if (profileError) throw profileError
       },
+      async updateRecoveryEmail(emailInput, currentPassword) {
+        if (!supabase || !user?.email) throw new Error('You must be logged in.')
+        const email = emailInput.trim().toLowerCase()
+        if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) {
+          throw new Error('Enter a valid email address.')
+        }
+        if (!currentPassword) throw new Error('Enter your current password to verify this change.')
+        const { error: reauthError } = await supabase.auth.signInWithPassword({
+          email: user.email,
+          password: currentPassword,
+        })
+        if (reauthError) throw new Error('Your current password is incorrect.')
+        const { error } = await supabase.auth.updateUser(
+          { email },
+          { emailRedirectTo: `${window.location.origin}/?email-verified=1` },
+        )
+        if (error) throw error
+      },
     }
-  }, [session, loading])
+  }, [session, loading, passwordRecovery])
 
   return <AuthContext.Provider value={value}>{children}</AuthContext.Provider>
 }
