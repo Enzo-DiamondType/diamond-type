@@ -5,10 +5,10 @@ import './AccountSettings.css'
 export default function AccountSettings({ onClose }: { onClose: () => void }) {
   const { username, user, updateRecoveryEmail } = useAuth()
   const [email, setEmail] = useState(
-    typeof user?.user_metadata?.pending_recovery_email === 'string'
-      ? user.user_metadata.pending_recovery_email
-      : typeof user?.email === 'string' && !user.email.toLowerCase().endsWith('@example.com')
-        ? user.email
+    typeof user?.email === 'string' && !user.email.toLowerCase().endsWith('@example.com')
+      ? user.email
+      : typeof user?.user_metadata?.pending_recovery_email === 'string'
+        ? user.user_metadata.pending_recovery_email
         : '',
   )
   const [currentPassword, setCurrentPassword] = useState('')
