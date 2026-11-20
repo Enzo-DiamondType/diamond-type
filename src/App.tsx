@@ -8,10 +8,14 @@ import { useAuth } from './auth/AuthContext'
 export default function App() {
   const [authOpen, setAuthOpen] = useState(false)
   const [settingsOpen, setSettingsOpen] = useState(false)
-  const { loading, user } = useAuth()
+  const { loading, user, passwordRecovery } = useAuth()
 
   if (loading) {
     return <div className="app-loading">Loading Diamond Type…</div>
+  }
+
+  if (passwordRecovery) {
+    return <AuthPage passwordRecovery onBack={() => { window.history.replaceState({}, '', window.location.pathname); window.location.reload() }} />
   }
 
   return (
