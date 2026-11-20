@@ -130,7 +130,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
           password,
           options: {
             data: {
-              username: usernameInput.trim(),
+              username: usernameInput.trim().toLowerCase(),
               recovery_email: null,
               pending_recovery_email: email || null,
             },
