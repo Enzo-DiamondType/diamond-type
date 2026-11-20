@@ -34,7 +34,7 @@ Deno.serve(async (req: Request) => {
     const { data: profiles, error: profileError } = await admin
       .from("profiles")
       .select("id")
-      .ilike("username", username)
+      .eq("username", username.toLowerCase())
       .limit(2);
 
     if (profileError || !profiles || profiles.length !== 1) {
