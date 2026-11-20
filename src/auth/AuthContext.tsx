@@ -23,7 +23,9 @@ type AuthValue = {
 }
 
 const AuthContext = createContext<AuthValue | null>(null)
-const LOGIN_DOMAIN = 'users.diamond-type.invalid'
+// Reserved example.com domain keeps username-based login addresses syntactically valid
+// without requiring users to own or receive mail at an email address.
+const LOGIN_DOMAIN = 'example.com'
 
 function loginAddress(username: string) {
   return `${username.trim().toLowerCase()}@${LOGIN_DOMAIN}`
