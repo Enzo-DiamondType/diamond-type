@@ -45,6 +45,9 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   const [passwordRecovery, setPasswordRecovery] = useState(false)
 
   useEffect(() => {
+    if (new URLSearchParams(window.location.search).get('password-recovery') === '1') {
+      setPasswordRecovery(true)
+    }
     if (!supabase) {
       setLoading(false)
       return
