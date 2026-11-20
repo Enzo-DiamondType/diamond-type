@@ -157,7 +157,6 @@ export function AuthProvider({ children }: { children: ReactNode }) {
         if (password.length < 8) throw new Error('Your password must be at least 8 characters.')
         const { error } = await supabase.auth.updateUser({ password })
         if (error) throw error
-        setPasswordRecovery(false)
       },
       finishPasswordRecovery() {
         setPasswordRecovery(false)
