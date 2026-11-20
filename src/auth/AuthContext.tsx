@@ -95,7 +95,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
         if (!supabase) throw new Error('Supabase is not configured yet.')
         validateUsername(usernameInput)
         const { data, error } = await supabase.functions.invoke('username-sign-in', {
-          body: { username: usernameInput.trim(), password },
+          body: { username: usernameInput.trim().toLowerCase(), password },
         })
         if (error) throw error
         if (!data?.access_token || !data?.refresh_token) {
@@ -131,9 +131,6 @@ export function AuthProvider({ children }: { children: ReactNode }) {
         if (!data.session) {
           throw new Error('Your account was created, but automatic sign-in did not complete. Try logging in.')
         }
-        if (email) {
-          throw new Error('Your account is ready. Add and verify your recovery email from Account Settings after signing in.')
-        }
       },
       async requestPasswordReset(usernameInput) {
         if (!supabase) throw new Error('Supabase is not configured yet.')
@@ -165,12 +162,12 @@ export function AuthProvider({ children }: { children: ReactNode }) {
         if (!supabase || !user) throw new Error('You must be logged in.')
         validateUsername(nextUsername)
         const { error } = await supabase.auth.updateUser({
-          data: { username: nextUsername.trim() },
+          data: { username: nextUsername.trim().toLowerCase() },
         })
         if (error) throw error
         const { error: profileError } = await supabase
           .from('profiles')
-          .update({ username: nextUsername.trim(), updated_at: new Date().toISOString() })
+          .update({ username: nextUsername.trim().toLowerCase(), updated_at: new Date().toISOString() })
           .eq('id', user.id)
         if (profileError) throw profileError
       },
