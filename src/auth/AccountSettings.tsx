@@ -9,7 +9,9 @@ export default function AccountSettings({ onClose }: { onClose: () => void }) {
       ? user.email
       : typeof user?.user_metadata?.pending_recovery_email === 'string'
         ? user.user_metadata.pending_recovery_email
-        : '',
+        : typeof user?.user_metadata?.recovery_email === 'string'
+          ? user.user_metadata.recovery_email
+          : '',
   )
   const [currentPassword, setCurrentPassword] = useState('')
   const [busy, setBusy] = useState(false)
