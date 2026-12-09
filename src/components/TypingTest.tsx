@@ -125,6 +125,8 @@ export default function TypingTest() {
   const submitInFlightRef = useRef(false)
   const accountAverageWpm = Number(playerData?.stats.average_wpm ?? 0)
   const currentAverageWpm = accountAverageWpm > 0 ? accountAverageWpm : averageWpm
+  const currentAverageWpmRef = useRef(currentAverageWpm)
+  currentAverageWpmRef.current = currentAverageWpm
 
   const newRace = useCallback(() => {
     const nextAverage = currentAverageWpm
@@ -209,7 +211,7 @@ export default function TypingTest() {
             difficulty: 'Intermediate',
             text: data.text,
           }
-          const nextBots = createBots(currentAverageWpm, serverPassage.text.length)
+          const nextBots = createBots(currentAverageWpmRef.current, serverPassage.text.length)
           const time = performance.now()
 
           setPassage(serverPassage)
@@ -229,7 +231,7 @@ export default function TypingTest() {
       cancelled = true
       timers.forEach((timer) => window.clearTimeout(timer))
     }
-  }, [round, currentAverageWpm])
+  }, [round])
 
   const started = state.startTime !== null
   const over = state.endTime !== null
