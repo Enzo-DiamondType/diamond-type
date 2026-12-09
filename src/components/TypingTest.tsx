@@ -8,7 +8,6 @@ import {
   startRace,
 } from '../engine/typingEngine'
 import { choosePassage, type Passage } from '../engine/passages'
-import { getAverageWpm, recordCompletedRace } from '../engine/raceHistory'
 import { supabase } from '../lib/supabase'
 import { useAuth } from '../auth/useAuth'
 import RaceResults, { type ResultRow } from './RaceResults'
@@ -102,10 +101,11 @@ function Lane({ racer }: { racer: Racer }) {
 
 export default function TypingTest() {
   const { refreshPlayerData: refreshData, playerData } = useAuth()
-  const [averageWpm, setAverageWpm] = useState(() => getAverageWpm())
-  const [passage, setPassage] = useState<Passage>(() => choosePassage(getAverageWpm()))
+  const [averageWpm, setAverageWpm] = useState(() => Number(playerData?.stats.average_wpm ?? 45))
+  const [speedZone, setSpeedZone] = useState<string | null>(null)
+  const [passage, setPassage] = useState<Passage>(() => choosePassage(Number(playerData?.stats.average_wpm ?? 45)))
   const [bots, setBots] = useState(() =>
-    createBots(getAverageWpm(), passage.text.length),
+    createBots(Number(playerData?.stats.average_wpm ?? 45), passage.text.length),
   )
   const [state, setState] = useState(() => createState(passage.text))
   const [now, setNow] = useState(0)
@@ -125,14 +125,13 @@ export default function TypingTest() {
   const submitInFlightRef = useRef(false)
   const accountAverageWpm = Number(playerData?.stats.average_wpm ?? 0)
   const currentAverageWpm = accountAverageWpm > 0 ? accountAverageWpm : averageWpm
-  const currentAverageWpmRef = useRef(currentAverageWpm)
-  currentAverageWpmRef.current = currentAverageWpm
 
   const newRace = useCallback(() => {
     const nextAverage = currentAverageWpm
     const nextPassage = choosePassage(nextAverage)
 
     setAverageWpm(nextAverage)
+    setSpeedZone(null)
     setPassage(nextPassage)
     setBots(createBots(nextAverage, nextPassage.text.length))
     setState(createState(nextPassage.text))
@@ -211,9 +210,13 @@ export default function TypingTest() {
             difficulty: 'Intermediate',
             text: data.text,
           }
-          const nextBots = createBots(currentAverageWpmRef.current, serverPassage.text.length)
+          const serverAverage = Number(data.average_wpm ?? currentAverageWpm)
+          const matchmakingWpm = Number(data.matchmaking_wpm ?? serverAverage)
+          const nextBots = createBots(matchmakingWpm, serverPassage.text.length)
           const time = performance.now()
 
+          setAverageWpm(serverAverage)
+          setSpeedZone(typeof data.speed_zone === 'string' ? data.speed_zone : null)
           setPassage(serverPassage)
           setBots(nextBots)
           setState(startRace(createState(serverPassage.text), time))
@@ -283,9 +286,6 @@ export default function TypingTest() {
     if (!finished || !raceId || recordedRoundRef.current === round) return
 
     recordedRoundRef.current = round
-    const completedStats = getStats(state, now)
-    recordCompletedRace(completedStats.wpm)
-    setAverageWpm(getAverageWpm())
     void saveFinishedRace(raceId, state.totalKeystrokes)
   }, [finished, raceId, round, state, now, saveFinishedRace])
 
@@ -465,8 +465,8 @@ export default function TypingTest() {
       </div>
 
       <p className="race-hint">
-        Practice target: about 30 seconds per race · Bot difficulty uses your
-        recent average of {Math.round(currentAverageWpm)} WPM
+        Target race: about 25 seconds · Speed zone: {speedZone ?? 'Calculating…'} ·
+        Matchmaking average: {Math.round(averageWpm || currentAverageWpm)} WPM
       </p>
     </section>
   )
