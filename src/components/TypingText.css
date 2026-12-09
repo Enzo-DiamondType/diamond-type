@@ -1,6 +1,7 @@
 .text-scroll {
   position: relative;
   height: 7.2rem;
+  line-height: 1.8rem;
   overflow: hidden;
   scroll-behavior: smooth;
   overflow-wrap: anywhere;
