@@ -19,6 +19,7 @@ export default function AuthPage({
   } = useAuth()
   const [mode, setMode] = useState<Mode>('login')
   const [username, setUsername] = useState('')
+  const [displayName, setDisplayName] = useState('')
   const [password, setPassword] = useState('')
   const [confirmPassword, setConfirmPassword] = useState('')
   const [busy, setBusy] = useState(false)
@@ -43,7 +44,7 @@ export default function AuthPage({
         await signIn(username, password)
         onBack()
       } else {
-        await signUp(username, password)
+        await signUp(username, displayName, password)
         onBack()
       }
     } catch (error) {
@@ -90,8 +91,12 @@ export default function AuthPage({
             </>
           ) : (
             <>
-              <label htmlFor="auth-username">Username</label>
-              <input id="auth-username" autoComplete="username" minLength={3} maxLength={20} value={username} onChange={e => setUsername(e.target.value)} placeholder="Your racer name" required />
+              <label htmlFor="auth-username">Account handle</label>
+              <input id="auth-username" autoComplete="username" minLength={3} maxLength={20} pattern="[A-Za-z0-9_]+" value={username} onChange={e => setUsername(e.target.value)} placeholder="Choose a permanent handle" required />
+              {mode === 'signup' && <>
+                <label htmlFor="auth-display-name">Display name</label>
+                <input id="auth-display-name" autoComplete="nickname" maxLength={24} value={displayName} onChange={e => setDisplayName(e.target.value)} placeholder="What other racers will see" required />
+              </>}
               <label htmlFor="auth-password">Password</label>
               <input id="auth-password" type="password" autoComplete={mode === 'login' ? 'current-password' : 'new-password'} minLength={8} value={password} onChange={e => setPassword(e.target.value)} placeholder="At least 8 characters" required />
             </>
@@ -106,7 +111,7 @@ export default function AuthPage({
           )}
         </form>
 
-        <p className="auth-footnote">Usernames: 3–20 letters, numbers, or underscores.</p>
+        <p className="auth-footnote">Your account handle is permanent (3–20 letters, numbers, or underscores). Your display name can be changed later.</p>
       </section>
     </main>
   )
