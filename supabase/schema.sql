@@ -51,7 +51,6 @@ create table if not exists public.player_cars (
   is_equipped boolean not null default false
 );
 
-create index if not exists player_cars_user_id_idx on public.player_cars(user_id);
 create index if not exists player_cars_user_car_idx on public.player_cars(user_id, car_id);
 create unique index if not exists player_cars_one_equipped_idx
   on public.player_cars(user_id) where is_equipped;
