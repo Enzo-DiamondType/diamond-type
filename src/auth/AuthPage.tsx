@@ -92,12 +92,8 @@ export default function AuthPage({
             <>
               <label htmlFor="auth-username">Username</label>
               <input id="auth-username" autoComplete="username" minLength={3} maxLength={20} value={username} onChange={e => setUsername(e.target.value)} placeholder="Your racer name" required />
-              {mode === 'login' && (
-                <>
-                  <label htmlFor="auth-password">Password</label>
-                  <input id="auth-password" type="password" autoComplete={mode === 'login' ? 'current-password' : 'new-password'} minLength={8} value={password} onChange={e => setPassword(e.target.value)} placeholder="At least 8 characters" required />
-                </>
-              )}
+              <label htmlFor="auth-password">Password</label>
+              <input id="auth-password" type="password" autoComplete={mode === 'login' ? 'current-password' : 'new-password'} minLength={8} value={password} onChange={e => setPassword(e.target.value)} placeholder="At least 8 characters" required />
             </>
           )}
 
