@@ -15,7 +15,6 @@ import {
   type ProfileRow,
   type WalletRow,
   type StatsRow,
-  type ProgressionRow,
   type PlayerCar,
 } from './useAuth'
 
@@ -28,6 +27,13 @@ function loginAddress(username: string) {
 function validateUsername(username: string) {
   if (!/^[a-zA-Z0-9_]{3,20}$/.test(username)) {
     throw new Error('Usernames must be 3–20 characters and use only letters, numbers, or underscores.')
+  }
+}
+
+function validateDisplayName(displayName: string) {
+  const trimmed = displayName.trim()
+  if (trimmed.length < 1 || trimmed.length > 24) {
+    throw new Error('Display names must be between 1 and 24 characters.')
   }
 }
 
@@ -53,10 +59,9 @@ export function AuthProvider({ children }: { children: ReactNode }) {
 
       const [profileResult, walletResult, statsResult, progressionResult, carsResult] =
         await Promise.all([
-          supabase.from('profiles').select('id, username, recovery_email').eq('id', userId).maybeSingle(),
-          supabase.from('player_wallets').select('coins, gems').eq('user_id', userId).maybeSingle(),
+          supabase.from('profiles').select('id, username, display_name, recovery_email').eq('id', userId).maybeSingle(),
+          supabase.from('player_wallets').select('coins').eq('user_id', userId).maybeSingle(),
           supabase.from('player_stats').select('races_completed, wins, total_chars, correct_chars, best_wpm, average_wpm, last_race_at').eq('user_id', userId).maybeSingle(),
-          supabase.from('player_progression').select('xp, level, season_id, season_xp').eq('user_id', userId).maybeSingle(),
           supabase.from('player_cars').select('id, car_id, acquired_at, acquisition_source, is_equipped').eq('user_id', userId).order('acquired_at', { ascending: true }),
         ])
 
@@ -64,7 +69,6 @@ export function AuthProvider({ children }: { children: ReactNode }) {
         profileResult.error,
         walletResult.error,
         statsResult.error,
-        progressionResult.error,
         carsResult.error,
       ].find(Boolean)
 
@@ -73,7 +77,6 @@ export function AuthProvider({ children }: { children: ReactNode }) {
         !profileResult.data ||
         !walletResult.data ||
         !statsResult.data ||
-        !progressionResult.data ||
         !carsResult.data
       ) {
         throw new Error('Your player data is incomplete. Please refresh or contact support.')
@@ -85,7 +88,6 @@ export function AuthProvider({ children }: { children: ReactNode }) {
         profile: profileResult.data as ProfileRow,
         wallet: walletResult.data as WalletRow,
         stats: statsResult.data as StatsRow,
-        progression: progressionResult.data as ProgressionRow,
         cars: carsResult.data as PlayerCar[],
       })
     } catch (cause) {
@@ -164,6 +166,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       session,
       user,
       username: playerData?.profile.username ?? metadataUsername,
+      displayName: playerData?.profile.display_name ?? (typeof user?.user_metadata?.display_name === 'string' ? user.user_metadata.display_name : metadataUsername),
       loading,
       configured: isSupabaseConfigured,
       passwordRecovery,
@@ -202,8 +205,8 @@ export function AuthProvider({ children }: { children: ReactNode }) {
           options: {
             data: {
               username: usernameInput.trim().toLowerCase(),
+              display_name: displayNameInput.trim(),
               recovery_email: null,
-              pending_recovery_email: email || null,
             },
           },
         })
@@ -237,18 +240,14 @@ export function AuthProvider({ children }: { children: ReactNode }) {
         const { error } = await supabase.auth.signOut()
         if (error) throw error
       },
-      async updateUsername(nextUsername) {
+      async updateDisplayName(nextDisplayName) {
         if (!supabase || !user) throw new Error('You must be logged in.')
-        validateUsername(nextUsername)
-        const { error } = await supabase.auth.updateUser({
-          data: { username: nextUsername.trim().toLowerCase() },
-        })
-        if (error) throw error
-        const { error: profileError } = await supabase
+        validateDisplayName(nextDisplayName)
+        const { error } = await supabase
           .from('profiles')
-          .update({ username: nextUsername.trim().toLowerCase(), updated_at: new Date().toISOString() })
+          .update({ display_name: nextDisplayName.trim(), updated_at: new Date().toISOString() })
           .eq('id', user.id)
-        if (profileError) throw profileError
+        if (error) throw error
         await refreshPlayerData()
       },
       async updateRecoveryEmail(emailInput, currentPassword) {
