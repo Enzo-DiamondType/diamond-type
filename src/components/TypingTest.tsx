@@ -56,8 +56,8 @@ function createBots(targetWpm: number, textLength: number): Bot[] {
   return BOT_NAMES.map((name, index) => {
     const variation = randomBetween(0.94, 1.06)
     const wpm = Math.min(
-      180,
-      Math.max(15, targetWpm * multipliers[index] * variation),
+      400,
+      Math.max(1, targetWpm * multipliers[index] * variation),
     )
     const accuracy = randomBetween(94, 99.5)
     const effectiveWpm = wpm * (accuracy / 100)
