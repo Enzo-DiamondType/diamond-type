@@ -14,7 +14,10 @@ export type ResultRow = {
 type Props = {
   rows: ResultRow[]
   carSrc: string
-  points: number
+  coinsEarned: number | null
+  saveStatus: 'idle' | 'saving' | 'saved' | 'failed'
+  saveError: string | null
+  onRetrySave: () => void
   onRaceAgain: () => void
   onMinimize: () => void
 }
@@ -28,7 +31,10 @@ function formatTime(timeMs: number): string {
 export default function RaceResults({
   rows,
   carSrc,
-  points,
+  coinsEarned,
+  saveStatus,
+  saveError,
+  onRetrySave,
   onRaceAgain,
   onMinimize,
 }: Props) {
@@ -123,16 +129,41 @@ export default function RaceResults({
 
       <footer className="results-footer">
         <div className="points">
-          <span className="points-label">Points earned</span>
-          <strong className="points-value">{points}</strong>
+          <span className="points-label">
+            {saveStatus === 'saved'
+              ? 'Coins earned'
+              : saveStatus === 'saving'
+                ? 'Saving reward'
+                : saveStatus === 'failed'
+                  ? 'Reward not saved'
+                  : 'Race reward'}
+          </span>
+          <strong className="points-value">
+            {saveStatus === 'saved'
+              ? `+${coinsEarned ?? 0}`
+              : saveStatus === 'saving'
+                ? '…'
+                : saveStatus === 'failed'
+                  ? 'Retry'
+                  : '—'}
+          </strong>
+          {saveStatus === 'failed' && (
+            <small>{saveError || 'Your result could not be saved.'}</small>
+          )}
         </div>
         <div className="results-actions">
-          <button type="button" className="secondary" disabled title="Coming soon">
-            Garage
-          </button>
-          <button type="button" onClick={onRaceAgain}>
-            Race again <span className="key-hint">Enter</span>
-          </button>
+          {saveStatus === 'failed' ? (
+            <button type="button" onClick={onRetrySave}>Retry save</button>
+          ) : (
+            <button
+              type="button"
+              onClick={onRaceAgain}
+              disabled={saveStatus !== 'saved'}
+              title={saveStatus !== 'saved' ? 'Save your result first' : undefined}
+            >
+              Race again <span className="key-hint">Enter</span>
+            </button>
+          )}
         </div>
       </footer>
     </div>
