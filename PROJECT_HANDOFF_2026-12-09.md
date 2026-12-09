@@ -291,3 +291,36 @@ The latest workflow for the subsequent commits was still running at the last che
 ---
 
 **Current handoff summary:** Account login/session persistence is confirmed working. The new account identity model separates an immutable login handle from an editable display name. The Garage has been redesigned around coins, equipped cars, racing stats, and owned-car collection sections. Secure car equipping and the display-name schema migration are in place. The next major backend milestone is trusted race-result validation and coin rewards, followed by the Shop/crates and Leaderboards.
+
+
+## 15. Race rewards and persistent stats — December 9, 2026 update
+
+Implemented on `development` and deployed to the connected Supabase project:
+
+- Added `race_sessions` to record server-issued race IDs, passage IDs/text, server start time, completion status, accepted timing, WPM, accuracy, and coin reward.
+- Added `race_reward_settings` with configurable JSON reward tiers. Default speed rewards: 0+ WPM = 1 coin, 30+ = 2, 50+ = 3, 70+ = 4, 90+ = 5, 110+ = 6, 130+ = 7, 150+ = 8. Accuracy bonus: 95% = +1, 98% = +2, 99.5% = +3. Maximum reward is 12 coins per race; server WPM validation cap defaults to 250.
+- Added `player_coin_transactions` as an audit ledger. Race rewards are logged with the race ID and resulting balance.
+- Added server-only `submit_race_result` database function. It locks the race row, checks ownership/status, validates elapsed time and input-count bounds, calculates WPM/accuracy/reward, and updates the race row, wallet, coin ledger, and stats in one transaction.
+- The completed-race status and row lock make repeated submissions idempotent: the same race ID returns the already-saved reward instead of paying twice.
+- Added authenticated Edge Functions `start-race` and `submit-race`, both with JWT verification enabled. The server chooses the passage, creates the race session, verifies the signed-in user, and submits results through the service-only database function.
+- Updated the race UI to start with the server-issued passage/session, submit completed races, show the actual saved coin reward, refresh the player's Supabase data, and offer a retry if saving fails. Race again is blocked until the result saves. Disqualified races are not counted.
+- Race statistics now update `races_completed`, `total_chars` (all typed keystrokes including errors), `correct_chars`, `best_wpm`, `average_wpm`, and `last_race_at`.
+- Bot opponents are local practice simulations, not real player accounts. The `wins` stat is intentionally not incremented from local bot outcomes; only future server-resolved multiplayer matches should count as official wins.
+- Race sessions, reward settings, and coin transactions have RLS enabled and no direct player access. The browser cannot directly update wallet, stats, reward settings, or race records. Only the trusted server role can perform those writes.
+- Reward settings are stored in the database so a future admin panel can adjust tiers without changing frontend code.
+- The coin ledger supports future crate purchases, duplicate sales, and admin adjustments, but actual Shop spending is not yet connected because the Shop/catalog/prices have not been implemented.
+
+### Important security limitation
+
+The server controls the passage, session start time, WPM calculation, reward calculation, database writes, and one-time payout. However, the current browser client still submits the total keystroke count used for the accuracy calculation. This is validated within bounds, but a determined user who modifies the browser can still falsify that count. Do not describe the current practice race as fully cheat-proof. Stronger input-event verification and server-authoritative multiplayer validation remain future anti-cheat work.
+
+### Current validation state
+
+- Supabase tables and reward settings were verified present.
+- RLS is enabled on race sessions and direct authenticated access to race sessions and the coin ledger is denied.
+- Database privilege checks confirmed service-role access to the race backend tables and no authenticated-player SELECT access to race sessions or coin transactions.
+- The submit RPC is executable by `service_role` and not by `authenticated`.
+- Supabase Security Advisor no longer reports the new race/ledger tables as RLS-without-policy findings. Existing warnings remain for the intentionally callable secure car-equipping function and disabled leaked-password protection.
+- GitHub Actions did not return a workflow run or commit status for the latest connector-created commits. Do not claim build/lint success until it is run in Codespaces or Actions.
+- No real race has yet been submitted by the user, so the end-to-end UI-to-database reward path still needs live testing in the development preview.
+
