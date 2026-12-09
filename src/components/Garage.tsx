@@ -131,7 +131,7 @@ export default function Garage() {
       <section className="garage-stats" aria-label="Racing statistics">
         <div><span>RACES</span><strong>{formatNumber(playerData.stats.races_completed)}</strong></div>
         <div><span>WINS</span><strong>{formatNumber(playerData.stats.wins)}</strong></div>
-        <div><span>BEST WPM</span><strong>{Number(playerData.stats.best_wpm).toFixed(0)}</strong></div>
+        <div><span>AVERAGE WPM</span><strong>{Number(playerData.stats.average_wpm).toFixed(0)}</strong></div>
       </section>
 
       <section className="garage-collection">
