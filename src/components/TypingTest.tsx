@@ -123,9 +123,11 @@ export default function TypingTest() {
   const startedRoundRef = useRef<number | null>(null)
   const recordedRoundRef = useRef<number | null>(null)
   const submitInFlightRef = useRef(false)
+  const accountAverageWpm = Number(playerData?.stats.average_wpm ?? 0)
+  const currentAverageWpm = accountAverageWpm > 0 ? accountAverageWpm : averageWpm
 
   const newRace = useCallback(() => {
-    const nextAverage = getAverageWpm()
+    const nextAverage = currentAverageWpm
     const nextPassage = choosePassage(nextAverage)
 
     setAverageWpm(nextAverage)
@@ -145,7 +147,7 @@ export default function TypingTest() {
     setSavedAccuracy(null)
     submitInFlightRef.current = false
     setRound((current) => current + 1)
-  }, [])
+  }, [currentAverageWpm])
 
   // Keyboard input is accepted only during an active server-started race.
   useEffect(() => {
@@ -205,7 +207,7 @@ export default function TypingTest() {
             difficulty: 'Intermediate',
             text: data.text,
           }
-          const nextBots = createBots(averageWpm, serverPassage.text.length)
+          const nextBots = createBots(currentAverageWpm, serverPassage.text.length)
           const time = performance.now()
 
           setPassage(serverPassage)
@@ -225,7 +227,7 @@ export default function TypingTest() {
       cancelled = true
       timers.forEach((timer) => window.clearTimeout(timer))
     }
-  }, [round, averageWpm])
+  }, [round, currentAverageWpm])
 
   const started = state.startTime !== null
   const over = state.endTime !== null
@@ -460,7 +462,7 @@ export default function TypingTest() {
 
       <p className="race-hint">
         Practice target: about 30 seconds per race · Bot difficulty uses your
-        recent average of {Math.round(averageWpm)} WPM
+        recent average of {Math.round(currentAverageWpm)} WPM
       </p>
     </section>
   )
