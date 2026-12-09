@@ -155,9 +155,6 @@ export default function TypingTest() {
 
   // Each race gets one clean countdown. Timers are always cleaned up on restart.
   useEffect(() => {
-    setCountdown(3)
-    setShowGo(false)
-
     const timers = [
       window.setTimeout(() => setCountdown(2), 1000),
       window.setTimeout(() => setCountdown(1), 2000),
