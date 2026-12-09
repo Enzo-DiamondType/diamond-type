@@ -385,7 +385,7 @@ begin
     insert into public.player_coin_transactions(user_id,amount,balance_after,transaction_type,reference_type,reference_id,description)
     values(p_user_id,v_reward,v_balance,'race_reward','race',p_race_id,'Race completion reward');
   end if;
-  update public.player_stats set races_completed=races_completed+1,total_chars=total_chars+v_correct_chars,
+  update public.player_stats set races_completed=races_completed+1,total_chars=total_chars+p_total_keystrokes,
     correct_chars=correct_chars+v_correct_chars,best_wpm=greatest(best_wpm,v_wpm),
     average_wpm=round(((average_wpm*races_completed)+v_wpm)/(races_completed+1),2),
     last_race_at=clock_timestamp(),updated_at=clock_timestamp() where user_id=p_user_id;
