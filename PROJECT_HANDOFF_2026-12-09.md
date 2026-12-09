@@ -361,3 +361,8 @@ Implemented on `development`; the updated `start-race` Edge Function is deployed
 - The user should test several races in the development preview, especially after the first few completed races, to confirm the rolling average, speed-zone label, passage length, scrolling, and saved rewards behave as expected.
 - GitHub Actions build/lint checks passed for commits through `478d96e`; the follow-up stable-ref cleanup commit `cc7d396` should be checked in Actions before claiming the latest head is fully validated.
 - All work remains on `development`. `main` remains untouched.
+
+
+### Validation follow-up
+
+The first CI run after the rolling-average UI change passed the TypeScript/Vite build but ESLint flagged an assignment to `currentAverageWpmRef.current` during render. The latest code moves that ref update into a `useEffect` (`e8a49cd`). This is the corrective change; recheck the Actions workflow for that head before claiming the latest commit passes lint.
