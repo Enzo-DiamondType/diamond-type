@@ -70,7 +70,6 @@ export default function AuthPage({
   return (
     <main className="auth-page">
       <section className="auth-card">
-        <button type="button" className="auth-back" onClick={onBack}>← Back to race</button>
         <div className="auth-mark">◆</div>
         <p className="auth-eyebrow">WELCOME TO</p>
         <h1>Diamond Type</h1>
@@ -109,15 +108,15 @@ export default function AuthPage({
               )}
               {mode === 'signup' && (
                 <>
-                  <label htmlFor="auth-email">Recovery email <span>(optional)</span></label>
+                  <label htmlFor="auth-email">Recovery email <span>(optional; setup coming later)</span></label>
                   <input id="auth-email" type="email" autoComplete="email" value={recoveryEmail} onChange={e => setRecoveryEmail(e.target.value)} placeholder="you@example.com" />
-                  <p className="auth-note">You can add and verify this email in Account Settings after creating your account.</p>
+                  <p className="auth-note">Email verification and password recovery are not available yet. You can leave this blank.</p>
                 </>
               )}
             </>
           )}
 
-          {message && <div className={`auth-message ${success ? 'success' : 'error'}`} role={success ? 'status' : 'alert'}>{message}</div>}
+          {message && <div className={success ? 'auth-message success' : 'auth-message error'} role={success ? 'status' : 'alert'}>{message}</div>}
 
           {success && passwordRecovery ? (
             <button className="auth-submit" type="button" onClick={onBack}>Continue to Diamond Type</button>
