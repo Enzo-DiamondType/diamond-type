@@ -1,8 +1,8 @@
 import { useState, type FormEvent } from 'react'
-import { useAuth } from './AuthContext'
+import { useAuth } from './useAuth'
 import './AuthPage.css'
 
-type Mode = 'login' | 'signup' | 'forgot'
+type Mode = 'login' | 'signup'
 
 export default function AuthPage({
   onBack,
@@ -15,14 +15,12 @@ export default function AuthPage({
     signIn,
     signUp,
     configured,
-    requestPasswordReset,
     completePasswordReset,
   } = useAuth()
   const [mode, setMode] = useState<Mode>('login')
   const [username, setUsername] = useState('')
   const [password, setPassword] = useState('')
   const [confirmPassword, setConfirmPassword] = useState('')
-  const [recoveryEmail, setRecoveryEmail] = useState('')
   const [busy, setBusy] = useState(false)
   const [message, setMessage] = useState('')
   const [success, setSuccess] = useState(false)
@@ -44,13 +42,9 @@ export default function AuthPage({
       if (mode === 'login') {
         await signIn(username, password)
         onBack()
-      } else if (mode === 'signup') {
-        await signUp(username, password, recoveryEmail)
-        onBack()
       } else {
-        await requestPasswordReset(username)
-        setSuccess(true)
-        setMessage('If this account has a verified recovery email, a password-reset link will be sent.')
+        await signUp(username, password)
+        onBack()
       }
     } catch (error) {
       setMessage(error instanceof Error ? error.message : 'Something went wrong. Please try again.')
@@ -63,9 +57,7 @@ export default function AuthPage({
     ? 'Choose a new password'
     : mode === 'login'
       ? 'Sign in to your account'
-      : mode === 'signup'
-        ? 'Create your racer account'
-        : 'Reset your password'
+      : 'Create your racer account'
 
   return (
     <main className="auth-page">
@@ -81,7 +73,7 @@ export default function AuthPage({
           </div>
         )}
 
-        {!passwordRecovery && mode !== 'forgot' && (
+        {!passwordRecovery && (
           <div className="auth-tabs">
             <button type="button" className={mode === 'login' ? 'selected' : ''} onClick={() => { setMode('login'); setMessage(''); setSuccess(false) }}>Log in</button>
             <button type="button" className={mode === 'signup' ? 'selected' : ''} onClick={() => { setMode('signup'); setMessage(''); setSuccess(false) }}>Sign up</button>
@@ -100,17 +92,10 @@ export default function AuthPage({
             <>
               <label htmlFor="auth-username">Username</label>
               <input id="auth-username" autoComplete="username" minLength={3} maxLength={20} value={username} onChange={e => setUsername(e.target.value)} placeholder="Your racer name" required />
-              {mode !== 'forgot' && (
+              {mode === 'login' && (
                 <>
                   <label htmlFor="auth-password">Password</label>
                   <input id="auth-password" type="password" autoComplete={mode === 'login' ? 'current-password' : 'new-password'} minLength={8} value={password} onChange={e => setPassword(e.target.value)} placeholder="At least 8 characters" required />
-                </>
-              )}
-              {mode === 'signup' && (
-                <>
-                  <label htmlFor="auth-email">Recovery email <span>(optional; setup coming later)</span></label>
-                  <input id="auth-email" type="email" autoComplete="email" value={recoveryEmail} onChange={e => setRecoveryEmail(e.target.value)} placeholder="you@example.com" />
-                  <p className="auth-note">Email verification and password recovery are not available yet. You can leave this blank.</p>
                 </>
               )}
             </>
@@ -125,12 +110,6 @@ export default function AuthPage({
           )}
         </form>
 
-        {!passwordRecovery && mode === 'login' && (
-          <button type="button" className="auth-link" onClick={() => { setMode('forgot'); setMessage(''); setSuccess(false) }}>Forgot password?</button>
-        )}
-        {!passwordRecovery && mode === 'forgot' && (
-          <button type="button" className="auth-link" onClick={() => { setMode('login'); setMessage(''); setSuccess(false) }}>Back to log in</button>
-        )}
         <p className="auth-footnote">Usernames: 3–20 letters, numbers, or underscores.</p>
       </section>
     </main>
