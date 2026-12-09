@@ -1,81 +1,24 @@
 import {
-  createContext,
   useCallback,
-  useContext,
   useEffect,
   useMemo,
+  useRef,
   useState,
   type ReactNode,
 } from 'react'
 import type { Session, User } from '@supabase/supabase-js'
 import { isSupabaseConfigured, supabase } from '../lib/supabase'
+import {
+  AuthContext,
+  type AuthValue,
+  type PlayerData,
+  type ProfileRow,
+  type WalletRow,
+  type StatsRow,
+  type ProgressionRow,
+  type PlayerCar,
+} from './useAuth'
 
-type ProfileRow = {
-  id: string
-  username: string
-  recovery_email: string | null
-}
-
-type WalletRow = {
-  coins: number
-  gems: number
-}
-
-type StatsRow = {
-  races_completed: number
-  wins: number
-  total_chars: number
-  correct_chars: number
-  best_wpm: number
-  average_wpm: number
-  last_race_at: string | null
-}
-
-type ProgressionRow = {
-  xp: number
-  level: number
-  season_id: string | null
-  season_xp: number
-}
-
-export type PlayerCar = {
-  id: string
-  car_id: string
-  acquired_at: string
-  acquisition_source: string
-  is_equipped: boolean
-}
-
-export type PlayerData = {
-  profile: ProfileRow
-  wallet: WalletRow
-  stats: StatsRow
-  progression: ProgressionRow
-  cars: PlayerCar[]
-}
-
-type AuthValue = {
-  session: Session | null
-  user: User | null
-  username: string | null
-  loading: boolean
-  configured: boolean
-  passwordRecovery: boolean
-  playerData: PlayerData | null
-  playerDataLoading: boolean
-  playerDataError: string | null
-  refreshPlayerData: () => Promise<void>
-  signIn: (username: string, password: string) => Promise<void>
-  signUp: (username: string, password: string, recoveryEmail?: string) => Promise<void>
-  requestPasswordReset: (username: string) => Promise<void>
-  completePasswordReset: (password: string) => Promise<void>
-  finishPasswordRecovery: () => void
-  signOut: () => Promise<void>
-  updateUsername: (username: string) => Promise<void>
-  updateRecoveryEmail: (email: string, currentPassword: string) => Promise<void>
-}
-
-const AuthContext = createContext<AuthValue | null>(null)
 const LOGIN_DOMAIN = 'example.com'
 
 function loginAddress(username: string) {
@@ -91,59 +34,23 @@ function validateUsername(username: string) {
 export function AuthProvider({ children }: { children: ReactNode }) {
   const [session, setSession] = useState<Session | null>(null)
   const [loading, setLoading] = useState(true)
-  const [passwordRecovery, setPasswordRecovery] = useState(false)
+  const [passwordRecovery, setPasswordRecovery] = useState(
+    () => new URLSearchParams(window.location.search).get('password-recovery') === '1',
+  )
   const [playerData, setPlayerData] = useState<PlayerData | null>(null)
   const [playerDataLoading, setPlayerDataLoading] = useState(false)
   const [playerDataError, setPlayerDataError] = useState<string | null>(null)
+  const dataRequestId = useRef(0)
 
-  useEffect(() => {
-    if (new URLSearchParams(window.location.search).get('password-recovery') === '1') {
-      setPasswordRecovery(true)
-    }
-
-    if (!supabase) {
-      setLoading(false)
-      return
-    }
-
-    let disposed = false
-    let authEventReceived = false
-
-    const { data } = supabase.auth.onAuthStateChange((_event, nextSession) => {
-      authEventReceived = true
-      setSession(nextSession)
-      setLoading(false)
-    })
-
-    // INITIAL_SESSION from the auth listener normally resolves this. getSession
-    // is a fallback and cannot overwrite a newer auth event if it resolves later.
-    void supabase.auth.getSession().then(({ data: sessionData, error }) => {
-      if (disposed || authEventReceived) return
-      if (error) console.error('Could not restore session:', error.message)
-      setSession(sessionData.session)
-      setLoading(false)
-    })
-
-    return () => {
-      disposed = true
-      data.subscription.unsubscribe()
-    }
-  }, [])
-
-  const userId = session?.user.id ?? null
-
-  const refreshPlayerData = useCallback(async () => {
-    if (!supabase || !userId) {
-      setPlayerData(null)
-      setPlayerDataError(null)
-      setPlayerDataLoading(false)
-      return
-    }
-
+  const loadPlayerData = useCallback(async (userId: string) => {
+    const requestId = dataRequestId.current + 1
+    dataRequestId.current = requestId
     setPlayerDataLoading(true)
     setPlayerDataError(null)
 
     try {
+      if (!supabase) throw new Error('Supabase is not configured yet.')
+
       const [profileResult, walletResult, statsResult, progressionResult, carsResult] =
         await Promise.all([
           supabase.from('profiles').select('id, username, recovery_email').eq('id', userId).maybeSingle(),
@@ -172,6 +79,8 @@ export function AuthProvider({ children }: { children: ReactNode }) {
         throw new Error('Your player data is incomplete. Please refresh or contact support.')
       }
 
+      if (dataRequestId.current !== requestId) return
+
       setPlayerData({
         profile: profileResult.data as ProfileRow,
         wallet: walletResult.data as WalletRow,
@@ -180,18 +89,72 @@ export function AuthProvider({ children }: { children: ReactNode }) {
         cars: carsResult.data as PlayerCar[],
       })
     } catch (cause) {
+      if (dataRequestId.current !== requestId) return
       setPlayerData(null)
       setPlayerDataError(
         cause instanceof Error ? cause.message : 'Could not load your saved player data.',
       )
     } finally {
-      setPlayerDataLoading(false)
+      if (dataRequestId.current === requestId) setPlayerDataLoading(false)
     }
-  }, [userId])
+  }, [])
 
   useEffect(() => {
-    void refreshPlayerData()
-  }, [refreshPlayerData])
+    if (!supabase) {
+      setLoading(false)
+      return
+    }
+
+    let disposed = false
+    let authEventReceived = false
+
+    const { data } = supabase.auth.onAuthStateChange((event, nextSession) => {
+      authEventReceived = true
+      setSession(nextSession)
+      setLoading(false)
+
+      if (event === 'PASSWORD_RECOVERY') setPasswordRecovery(true)
+
+      if (nextSession?.user.id) {
+        void loadPlayerData(nextSession.user.id)
+      } else {
+        dataRequestId.current += 1
+        setPlayerData(null)
+        setPlayerDataError(null)
+        setPlayerDataLoading(false)
+      }
+    })
+
+    // INITIAL_SESSION normally supplies the persisted session. This fallback
+    // cannot overwrite a newer sign-in/sign-out event if it resolves later.
+    void supabase.auth.getSession().then(({ data: sessionData, error }) => {
+      if (disposed || authEventReceived) return
+      if (error) console.error('Could not restore session:', error.message)
+      setSession(sessionData.session)
+      setLoading(false)
+      if (sessionData.session?.user.id) {
+        void loadPlayerData(sessionData.session.user.id)
+      }
+    })
+
+    return () => {
+      disposed = true
+      data.subscription.unsubscribe()
+    }
+  }, [loadPlayerData])
+
+  const userId = session?.user.id ?? null
+
+  const refreshPlayerData = useCallback(async () => {
+    if (!userId) {
+      dataRequestId.current += 1
+      setPlayerData(null)
+      setPlayerDataError(null)
+      setPlayerDataLoading(false)
+      return
+    }
+    await loadPlayerData(userId)
+  }, [userId, loadPlayerData])
 
   const value = useMemo<AuthValue>(() => {
     const user = session?.user ?? null
@@ -333,10 +296,4 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   ])
 
   return <AuthContext.Provider value={value}>{children}</AuthContext.Provider>
-}
-
-export function useAuth() {
-  const context = useContext(AuthContext)
-  if (!context) throw new Error('useAuth must be used inside AuthProvider')
-  return context
 }
