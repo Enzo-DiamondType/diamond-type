@@ -126,7 +126,10 @@ export default function TypingTest() {
   const accountAverageWpm = Number(playerData?.stats.average_wpm ?? 0)
   const currentAverageWpm = accountAverageWpm > 0 ? accountAverageWpm : averageWpm
   const currentAverageWpmRef = useRef(currentAverageWpm)
-  currentAverageWpmRef.current = currentAverageWpm
+
+  useEffect(() => {
+    currentAverageWpmRef.current = currentAverageWpm
+  }, [currentAverageWpm])
 
   const newRace = useCallback(() => {
     const nextAverage = currentAverageWpm
