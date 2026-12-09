@@ -4,12 +4,12 @@ import type { Session, User } from '@supabase/supabase-js'
 export type ProfileRow = {
   id: string
   username: string
+  display_name: string
   recovery_email: string | null
 }
 
 export type WalletRow = {
   coins: number
-  gems: number
 }
 
 export type StatsRow = {
@@ -20,13 +20,6 @@ export type StatsRow = {
   best_wpm: number
   average_wpm: number
   last_race_at: string | null
-}
-
-export type ProgressionRow = {
-  xp: number
-  level: number
-  season_id: string | null
-  season_xp: number
 }
 
 export type PlayerCar = {
@@ -41,7 +34,6 @@ export type PlayerData = {
   profile: ProfileRow
   wallet: WalletRow
   stats: StatsRow
-  progression: ProgressionRow
   cars: PlayerCar[]
 }
 
@@ -49,6 +41,7 @@ export type AuthValue = {
   session: Session | null
   user: User | null
   username: string | null
+  displayName: string | null
   loading: boolean
   configured: boolean
   passwordRecovery: boolean
@@ -57,12 +50,12 @@ export type AuthValue = {
   playerDataError: string | null
   refreshPlayerData: () => Promise<void>
   signIn: (username: string, password: string) => Promise<void>
-  signUp: (username: string, password: string, recoveryEmail?: string) => Promise<void>
+  signUp: (username: string, displayName: string, password: string) => Promise<void>
   requestPasswordReset: (username: string) => Promise<void>
   completePasswordReset: (password: string) => Promise<void>
   finishPasswordRecovery: () => void
   signOut: () => Promise<void>
-  updateUsername: (username: string) => Promise<void>
+  updateDisplayName: (displayName: string) => Promise<void>
   updateRecoveryEmail: (email: string, currentPassword: string) => Promise<void>
 }
 
