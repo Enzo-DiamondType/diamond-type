@@ -11,6 +11,19 @@ type Passage = { id: string; text: string };
 // Passages are deliberately varied in subject and length. The server chooses
 // from the closest few lengths so players do not repeatedly receive one text.
 const passages: Passage[] = [
+  { id: "quick-01", text: "Keep going." },
+  { id: "quick-02", text: "Stay focused." },
+  { id: "quick-03", text: "Practice makes progress." },
+  { id: "quick-04", text: "Small steps matter." },
+  { id: "quick-05", text: "Take your time." },
+  { id: "quick-06", text: "Make every word count." },
+  { id: "quick-07", text: "A calm mind helps." },
+  { id: "quick-08", text: "Learn something new today." },
+  { id: "quick-09", text: "Good work takes practice." },
+  { id: "quick-10", text: "Stay steady and keep improving." },
+  { id: "short-01", text: "A clear plan makes a difficult task easier. Start with one useful step, focus on what matters, and keep moving forward." },
+  { id: "short-02", text: "Fresh air and a little sunlight can make an ordinary afternoon feel new. Take a moment to notice the world around you." },
+
   { id: "everyday-01", text: "A good routine does not need to be complicated. Start with one small task, give it your attention, and keep going until it is finished." },
   { id: "nature-01", text: "Morning light reached across the quiet field. A few birds called from the trees while the breeze moved gently through the grass." },
   { id: "motivation-01", text: "Progress is built one step at a time. A little practice today can make tomorrow easier, so stay patient and keep improving." },
