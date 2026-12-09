@@ -4,7 +4,7 @@ import TypingTest from './components/TypingTest'
 import Garage from './components/Garage'
 import AuthPage from './auth/AuthPage'
 import AccountSettings from './auth/AccountSettings'
-import { useAuth } from './auth/AuthContext'
+import { useAuth } from './auth/useAuth'
 
 type AppPage = 'garage' | 'race'
 
