@@ -363,7 +363,7 @@ begin
   v_elapsed_ms := greatest(1,floor(extract(epoch from (clock_timestamp()-v_race.started_at))*1000)::integer);
   if v_elapsed_ms > 300000 then raise exception 'Race session expired. Please start another race.'; end if;
   if p_total_keystrokes < v_correct_chars or p_total_keystrokes > v_correct_chars*3 then raise exception 'Race input did not pass validation.'; end if;
-  v_min_elapsed_ms := greatest(1000,ceil((v_correct_chars::numeric/5.0)/(v_settings.max_wpm/60.0)*60000.0)::integer-300);
+  v_min_elapsed_ms := greatest(1000,ceil((v_correct_chars::numeric/5.0)/(v_settings.max_wpm/60.0)*1000.0)::integer-300);
   if v_elapsed_ms < v_min_elapsed_ms then raise exception 'Race finished faster than the allowed limit.'; end if;
   v_wpm := round((v_correct_chars::numeric/5.0)/(v_elapsed_ms::numeric/60000.0),2);
   if v_wpm > v_settings.max_wpm then raise exception 'Race speed exceeded the validation limit.'; end if;
