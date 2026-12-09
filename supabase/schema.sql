@@ -397,3 +397,13 @@ end;
 $$;
 revoke all on function public.submit_race_result(uuid,uuid,integer) from public,anon,authenticated;
 grant execute on function public.submit_race_result(uuid,uuid,integer) to service_role;
+
+drop policy if exists "Deny direct client access to race sessions" on public.race_sessions;
+create policy "Deny direct client access to race sessions"
+  on public.race_sessions for all to anon, authenticated using (false) with check (false);
+drop policy if exists "Deny direct client access to reward settings" on public.race_reward_settings;
+create policy "Deny direct client access to reward settings"
+  on public.race_reward_settings for all to anon, authenticated using (false) with check (false);
+drop policy if exists "Deny direct client access to coin transactions" on public.player_coin_transactions;
+create policy "Deny direct client access to coin transactions"
+  on public.player_coin_transactions for all to anon, authenticated using (false) with check (false);
