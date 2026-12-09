@@ -19,7 +19,7 @@
 .account-trigger { display:flex; align-items:center; gap:.55rem; margin:0; padding:.35rem .65rem .35rem .4rem; background:var(--panel-raised); color:var(--text); border:1px solid var(--border); }
 .account-avatar { display:grid; place-items:center; width:27px; height:27px; border-radius:50%; background:var(--diamond); color:#07111f; font-weight:800; }
 .account-dropdown { position:absolute; top:calc(100% + .55rem); right:0; width:210px; padding:.45rem; border:1px solid var(--border); border-radius:12px; background:var(--panel); box-shadow:0 14px 40px #0008; }
-.account-dropdown-name { padding:.65rem .7rem; color:var(--muted); font-size:.8rem; border-bottom:1px solid var(--border); margin-bottom:.3rem; }
+.account-dropdown-name { display:grid; gap:.2rem; padding:.65rem .7rem; color:var(--text); font-size:.85rem; border-bottom:1px solid var(--border); margin-bottom:.3rem; }.account-dropdown-name small { color:var(--muted); font-size:.7rem; }
 .account-dropdown button { display:block; width:100%; margin:0; padding:.65rem .7rem; text-align:left; background:transparent; color:var(--text); font-weight:500; }
 .account-dropdown button:hover { background:rgba(255,255,255,.06); transform:none; }
 .account-error { margin:.4rem; color:#ffaaaa; font-size:.75rem; }
