@@ -324,3 +324,8 @@ The server controls the passage, session start time, WPM calculation, reward cal
 - GitHub Actions did not return a workflow run or commit status for the latest connector-created commits. Do not claim build/lint success until it is run in Codespaces or Actions.
 - No real race has yet been submitted by the user, so the end-to-end UI-to-database reward path still needs live testing in the development preview.
 
+
+
+### Race-save bug fix — December 9, 2026
+
+The first live test successfully created a server race session, but the submit RPC rejected the result with `Race finished faster than the allowed limit.` Supabase Postgres logs confirmed this exact exception. Root cause: the minimum-duration formula converted seconds to milliseconds using 60,000 instead of 1,000, making the allowed minimum 60 times too long. Corrected the deployed `submit_race_result` function and `supabase/schema.sql` to use `*1000.0`. This is a server-side validation fix; it does not relax the configured maximum WPM or client-side result protections. Re-test a fresh race in the development preview after this correction.
