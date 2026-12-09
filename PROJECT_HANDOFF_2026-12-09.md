@@ -1,0 +1,293 @@
+# Diamond Type — Project Handoff
+**Updated:** December 9, 2026  
+**Repository:** `Enzo-DiamondType/diamond-type`  
+**Active branch:** `development`  
+**Production branch:** `main` — do not modify or merge without explicit user approval.
+
+---
+
+## 1. Source-of-truth documents
+
+The original 24-section **“Diamond Type: Game Plan”** remains the primary source of truth for the original vision and rules. The separate **“Working Review & Next Milestone”** remains a separate document. This handoff supplements them; it does not replace or rewrite either one.
+
+The newer crate-collection system is an addendum/newer direction. Preserve the distinction between original requirements and later decisions.
+
+## 2. Current product direction and priorities
+
+Diamond Type is a free browser-based typing race game with an original identity, inspired by the broad experience of Nitro Type and Klavia without copying their branding or exact designs.
+
+Current priority order:
+1. Garage.
+2. Race.
+3. Shop and crates.
+4. Leaderboards.
+5. Multiplayer racing, lobbies, friend invites, and related functions.
+6. Clickable player accounts/public player profiles.
+
+**Teams are deferred.** Gems and XP/levels are also deferred for now.
+
+### Current economy direction
+- Coins are the only active currency in the current product phase.
+- Remove gems and XP from active UI and gameplay. Do not delete their database fields/tables just to hide them; leave them unused until a deliberate later migration.
+- Coins must persist in Supabase and be awarded/spent only by trusted server-side operations.
+- Race completions and statistics must save to the player's account.
+- The client/browser must never be trusted to set its own coin balance, race count, WPM, inventory, crate outcome, or purchase result.
+- No real-money purchases at launch; the game should remain free to operate during this phase.
+- Cars are cosmetic only and must not grant racing performance advantages.
+
+## 3. Account identity: permanent handle vs. editable display name
+
+The intended account model now has two distinct names:
+
+- **Account handle / username:** permanent unique identifier, used for login and account links. Example: `@carcarcar76`. It cannot be changed after signup.
+- **Display name:** public-facing name shown in the Garage, navigation, races, leaderboards, and other player-facing areas. Example: `Enzo`. It can be changed in Account Settings.
+
+Signup should collect:
+- Permanent account handle.
+- Display name.
+- Password.
+
+Login should collect:
+- Permanent account handle.
+- Password.
+
+The handle is 3–20 characters and uses letters, numbers, and underscores. Display names are 1–24 characters. Passwords must be at least 8 characters.
+
+The existing `profiles.username` column remains the permanent handle used by the username-sign-in Edge Function. A new `profiles.display_name` column stores the editable public name. Existing accounts were backfilled with their current username as their initial display name.
+
+A database trigger prevents changing `profiles.username` after account creation. The display name can be updated by the signed-in user. Never implement a UI or backend path that changes the permanent handle.
+
+## 4. Crate and car collection system
+
+This is a newer direction, separate from the original 24-section plan.
+
+### Rarity tiers
+The planned rarity tiers, from most common to rarest, are:
+1. Common
+2. Uncommon
+3. Rare
+4. Epic
+5. Legendary
+6. Diamond
+7. Admin
+8. Event-win-only
+
+Admin and Event-win-only are special acquisition categories and should not be ordinary drops in standard crates unless a deliberate event/admin rule says otherwise.
+
+### Crate configuration and information
+An admin panel should let authorized administrators configure each crate's:
+- Name and description.
+- Image/artwork.
+- Coin price.
+- Possible car rewards.
+- Drop chances/odds.
+- Availability, including limited or seasonal status.
+
+Each crate should have an information (“i”) button/panel showing all possible cars and their exact drop chances. Displayed odds must match the server-side odds. The server chooses and records the reward; the browser only presents the result.
+
+Crate opening must be an atomic trusted operation: charge the intended coin price and grant/record the selected reward together. A failure must not silently charge coins without a reward or grant a reward without the charge.
+
+### Limited and seasonal crates
+- Crates may rotate in and out of the Shop.
+- Limited/seasonal items should eventually return; avoid permanent FOMO.
+- Clearly communicate availability and seasonal/limited status.
+- Availability and odds are trusted configuration, not browser-editable data.
+
+### Opening animations
+- Crate opening uses an animation.
+- Common/basic openings can be simple and quick.
+- Higher rarities should feel more special.
+- Diamond openings should have a standout celebration, including confetti.
+- Animation is presentation only. The server determines the reward before the animation plays.
+
+### Duplicate cars and selling
+- Duplicate cars should be handled transparently.
+- Players can sell eligible duplicates individually or use sell-all.
+- Duplicate sales return a small coin refund; exact refund values still need to be designed.
+- An admin-only restore process for mistaken sales was discussed. It must be permission-restricted and logged.
+- The client cannot invent ownership or set its own refund value.
+
+### Garage collection rules
+- The Garage displays only cars the player owns; missing/uncollected cars are hidden rather than shown as silhouettes.
+- Cars are grouped into sections based on the crate/pack they came from, plus a separate **Miscellaneous** section.
+- Within each section, cars are ordered Common through Event-win-only.
+- The starter car is Common rarity, has a grey outline/treatment, and belongs in Miscellaneous.
+- Players can click an owned car to equip it.
+- Only one car can be equipped at a time, and players cannot equip cars they do not own.
+- Cars have no performance stats.
+
+### Details still undecided
+Do not invent these values:
+- Crate names, prices, and exact odds.
+- Exact car list in each crate.
+- Duplicate refund amounts.
+- Detailed animation durations/effects beyond the stated direction.
+- Admin permissions and event reward rules.
+- Whether event-win-only cars can return through special events.
+
+## 5. Race design and rules
+
+Known original direction to preserve and verify against the original Game Plan:
+- Five side-view racing lanes, player plus up to four other racers.
+- Text length based on the average WPM of the player's last 10 races, targeting roughly 30 seconds.
+- Anti-sandbagging: a sudden jump of more than about 40 WPM over the recent baseline should be reviewed/handled by race rules.
+- WPM = `(correct characters / 5) / elapsed minutes`, measured from GO.
+- Spaces and punctuation count as typed characters.
+- Incorrect keys do not advance progress and affect accuracy.
+- No backspace.
+- Approximately 12 seconds idle can cause disqualification, with any lockout behavior to be designed carefully.
+- Enter can start a new race after results.
+- Friend races support up to four invited friends.
+- Casual friend races may scale text; Competitive races use the same text for everyone.
+- Speed bands and local bots can fill a lobby after a wait.
+- Bots must be honest bots, not fake accounts, and bot races must not be farmable.
+- Server validation determines accepted results and rewards.
+
+## 6. Visual identity and design rules
+
+Palette:
+- Navy: `#0B1220`
+- Diamond blue: `#4CC9F0`
+- Coin gold: `#F5B83D`
+- Gem violet: `#B66DFF` (unused while gems are deferred)
+
+Design goals:
+- Clean, cohesive, polished UI.
+- Avoid unnecessary floating panels and disconnected-looking cards.
+- Use clear section hierarchy and sensible scrolling.
+- Use Nitro Type screenshot only as broad inspiration; Diamond Type must keep its own identity.
+- Do not use real brand logos or copy another game's exact design.
+- AI placeholder vehicle art is acceptable if treated as placeholder art.
+
+## 7. Technical stack and environment
+
+- React 19, Vite 8, TypeScript 6.
+- Supabase Auth and Postgres.
+- GitHub repository: `Enzo-DiamondType/diamond-type`.
+- User works in GitHub Codespaces in a browser, not a local Node installation.
+- Cloudflare Pages/Workers hosts the preview.
+- Supabase project region: `us-east-2`.
+- Development preview: https://development-diamond-type.playdt.workers.dev/
+- Supabase dashboard: https://supabase.com/dashboard/project/zbdjyuknjmaavxsbdmel
+
+Never commit `.env.local`, service-role keys, database passwords, auth passwords, or other secrets. Never put the Supabase service-role key in browser code.
+
+## 8. Branching rules
+
+- All ongoing work goes to `development`.
+- `main` must remain untouched unless the user explicitly approves a merge or production change.
+- Last verified `main` head before this milestone: `8c9d5a54109d3743ac7e1c412efd8c0345390a00`.
+- Check GitHub for the latest `development` SHA before acting; this document is a snapshot.
+- The user prefers significant changes discussed before implementation unless they explicitly ask for them.
+
+## 9. Supabase schema and security
+
+Current known tables:
+- `profiles`: user id, permanent username/handle, editable display name, recovery email field, timestamps.
+- `player_wallets`: coins and deferred gems.
+- `player_stats`: race count, wins, character totals, best/average WPM, last race timestamp.
+- `player_progression`: deferred XP, level, and season fields.
+- `player_cars`: owned car instances, acquisition source/time, equipped state.
+
+New-user trigger `handle_new_user()` creates the profile, wallet, stats, progression row, and starter car. Existing player data was backfilled without overwriting profile progress.
+
+RLS is enabled. Authenticated users can read their own player data; browser-side INSERT/UPDATE/DELETE access to protected wallet/stats/progression/car tables is revoked. The service role is reserved for trusted backend operations. Keep these protections.
+
+### New migration applied on December 9, 2026
+Migration: `20261209120000_display_names_and_secure_car_equipping`
+- Adds `profiles.display_name`.
+- Backfills existing users' display name from username.
+- Adds a 1–24 character display-name constraint.
+- Adds a trigger that rejects changes to the permanent username.
+- Updates `handle_new_user()` to save both username and display name.
+- Adds `equip_player_car(uuid)`, a security-definer function that checks the signed-in user owns the car and atomically changes the equipped car. It serializes per-user equip requests and grants execution to authenticated users only.
+
+The migration was applied successfully to the live Supabase project. The matching SQL is stored in `supabase/migrations/20261209120000_display_names_and_secure_car_equipping.sql` and appended to `supabase/schema.sql`.
+
+## 10. Authentication status
+
+The user confirmed on December 9, 2026:
+- Login works.
+- Successful login opens Garage.
+- Refresh preserves the session and returns to Garage.
+- Logout returns to the login screen.
+
+Supabase Auth manages passwords and sessions. The app uses a synthetic email derived from the permanent username (`username@example.com`) to support username/password login. The Edge Function `username-sign-in` looks up the permanent handle in `profiles`, retrieves the corresponding Auth user, and validates the password through Supabase Auth.
+
+Email verification and password recovery are postponed:
+- Supabase default mailer is restricted/rate-limited.
+- Custom SMTP is off.
+- A free Cloudflare `workers.dev` sender domain was not accepted by the tested provider.
+- The user explicitly chose to defer email work.
+- Do not re-enable recovery UI until a safe email strategy is ready.
+- Do not ask the minor user to create accounts with age-restricted services; any provider requiring an adult account holder must be adult-owned and operated.
+
+## 11. Changes in the current Garage/account milestone
+
+Changes are being made on `development` only.
+
+### Account flow
+- Signup now separates permanent account handle, display name, and password.
+- Login uses permanent handle plus password.
+- Account Settings shows the permanent `@handle` as read-only and lets the player edit display name.
+- Navigation shows the display name and permanent handle.
+- Teams navigation was removed while Teams are deferred.
+- The database blocks changes to the permanent handle.
+
+### Garage
+- Removed gems and XP from the active Garage UI and data read path.
+- Coins are the only displayed currency.
+- Garage now has a clean overview with account name/handle, coin balance, equipped vehicle, and racing stats.
+- Collection is scrollable and grouped by acquisition pack/source, with Miscellaneous separated.
+- The starter vehicle is catalogued as Common and belongs in Miscellaneous, with a grey rarity treatment.
+- Only owned vehicles are displayed.
+- Car cards are clickable to equip; the client calls the protected `equip_player_car` RPC and refreshes player data.
+- Current repository contains only `public/cars/starter.png`. Other vehicle art and catalog entries must be added as cars are designed.
+- Current catalog only knows the starter car. Unknown future car IDs are displayed with an unassigned rarity until catalog metadata is added. Do not invent rarity or pack details.
+
+### Important implementation limitation
+The Garage reads persisted player data. However, valid race completions, race rewards, coin earning/spending, crate openings, duplicate sales, and leaderboard updates are not yet fully connected to trusted server-side write operations. Local practice race history still uses localStorage. Do not tell the user that race counts or coins are now being awarded from races until the secure race-result flow is implemented and tested.
+
+## 12. Validation and current CI status
+
+GitHub Actions workflow `.github/workflows/validate-development.yml` runs:
+- `npm ci`
+- `npm run build`
+- `npm run lint`
+
+An earlier intermediate build failed due to a stale AuthContext tuple destructuring and an outdated signup function signature. Those were corrected in commit `7f61a42e5c995d66b13e7478420e351c2fe0b953`, whose build workflow succeeded.
+
+The latest workflow for the subsequent commits was still running at the last check. Recheck Actions before claiming final build/lint success. npm install previously reported two dependency vulnerabilities (one low, one critical); do not blindly run `npm audit fix` because dependency changes may break the project. Supabase Security Advisor previously noted Leaked Password Protection disabled; review separately.
+
+## 13. Next priorities
+
+1. User visually tests the new Garage and account-name flow in the development preview.
+2. Fix any UI/UX issues from screenshots or testing.
+3. Finish secure race-result submission and idempotency:
+   - Validate a completed race server-side.
+   - Calculate accepted stats and coin reward server-side.
+   - Prevent replay/double reward.
+   - Save race count, wins, character totals, WPM, and coin reward to Supabase.
+4. Build Shop and admin crate configuration.
+5. Implement secure crate opening: verify price, choose reward server-side, atomically debit coins and add car.
+6. Implement duplicate sales/refunds and admin restore controls.
+7. Build Leaderboards from validated saved stats.
+8. Build clickable public player profiles with privacy-safe public data.
+9. Build multiplayer lobbies, friend invites, synchronized starts, and fair Casual/Competitive rules.
+10. Teams, gems, XP/levels/season progression, and email recovery remain deferred.
+
+## 14. Security requirements for all future economy work
+
+- Never expose service-role credentials to the browser.
+- Never accept client-supplied coin amounts, WPM, wins, race counts, rarity odds, car ownership, or refund values as authoritative.
+- Use Edge Functions, secured RPCs, or another trusted backend for writes.
+- Validate the authenticated user on the server.
+- Use database transactions/atomic operations for coin spending, crate rewards, duplicate refunds, and car equipping.
+- Make economy operations resistant to replay and duplicate requests.
+- Keep admin crate configuration and restore actions behind verified admin authorization.
+- Keep RLS enabled and test access with both the owner and a different user.
+- Avoid destructive migrations and never overwrite player data without a clear reason.
+
+---
+
+**Current handoff summary:** Account login/session persistence is confirmed working. The new account identity model separates an immutable login handle from an editable display name. The Garage has been redesigned around coins, equipped cars, racing stats, and owned-car collection sections. Secure car equipping and the display-name schema migration are in place. The next major backend milestone is trusted race-result validation and coin rewards, followed by the Shop/crates and Leaderboards.
