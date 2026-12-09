@@ -1,12 +1,15 @@
 import { useState } from 'react'
 import TopBar from './components/TopBar'
 import TypingTest from './components/TypingTest'
+import Garage from './components/Garage'
 import AuthPage from './auth/AuthPage'
 import AccountSettings from './auth/AccountSettings'
 import { useAuth } from './auth/AuthContext'
 
+type AppPage = 'garage' | 'race'
+
 export default function App() {
-  const [authOpen, setAuthOpen] = useState(false)
+  const [page, setPage] = useState<AppPage>('garage')
   const [settingsOpen, setSettingsOpen] = useState(false)
   const { loading, user, passwordRecovery, finishPasswordRecovery } = useAuth()
 
@@ -15,17 +18,32 @@ export default function App() {
   }
 
   if (passwordRecovery) {
-    return <AuthPage passwordRecovery onBack={() => { window.history.replaceState({}, '', window.location.pathname); finishPasswordRecovery() }} />
+    return (
+      <AuthPage
+        passwordRecovery
+        onBack={() => {
+          window.history.replaceState({}, '', window.location.pathname)
+          finishPasswordRecovery()
+        }}
+      />
+    )
+  }
+
+  // A valid session is required to enter any game page. Signing out returns
+  // here automatically when Supabase emits the SIGNED_OUT auth event.
+  if (!user) {
+    return <AuthPage onBack={() => setPage('garage')} />
   }
 
   return (
     <>
       <TopBar
-        onAuthClick={() => setAuthOpen(true)}
+        activePage={page}
+        onNavigate={setPage}
         onSettingsClick={() => setSettingsOpen(true)}
       />
-      {authOpen && !user ? (
-        <AuthPage onBack={() => setAuthOpen(false)} />
+      {page === 'garage' ? (
+        <Garage />
       ) : (
         <main className="app">
           <TypingTest />
