@@ -7,8 +7,10 @@ import {
   getStats,
   startRace,
 } from '../engine/typingEngine'
-import { choosePassage } from '../engine/passages'
+import { choosePassage, type Passage } from '../engine/passages'
 import { getAverageWpm, recordCompletedRace } from '../engine/raceHistory'
+import { supabase } from '../lib/supabase'
+import { useAuth } from '../auth/useAuth'
 import RaceResults, { type ResultRow } from './RaceResults'
 import RaceDashboard from './RaceDashboard'
 import DisqualifiedNotice from './DisqualifiedNotice'
@@ -35,6 +37,8 @@ type Racer = {
   filter?: string
 }
 
+type SaveStatus = 'idle' | 'saving' | 'saved' | 'failed'
+
 const BOT_NAMES = ['Nova', 'Ember', 'Mint', 'Violet']
 const BOT_TINTS = [
   'sepia(1) saturate(5) hue-rotate(170deg)',
@@ -56,7 +60,6 @@ function createBots(targetWpm: number, textLength: number): Bot[] {
       180,
       Math.max(15, targetWpm * multipliers[index] * variation),
     )
-    // Bot accuracy slightly affects its effective completion speed.
     const accuracy = randomBetween(94, 99.5)
     const effectiveWpm = wpm * (accuracy / 100)
     const finishMs = (textLength / 5 / effectiveWpm) * 60_000
@@ -98,8 +101,9 @@ function Lane({ racer }: { racer: Racer }) {
 }
 
 export default function TypingTest() {
+  const { refreshPlayerData } = useAuth()
   const [averageWpm, setAverageWpm] = useState(() => getAverageWpm())
-  const [passage, setPassage] = useState(() => choosePassage(getAverageWpm()))
+  const [passage, setPassage] = useState<Passage>(() => choosePassage(getAverageWpm()))
   const [bots, setBots] = useState(() =>
     createBots(getAverageWpm(), passage.text.length),
   )
@@ -109,25 +113,42 @@ export default function TypingTest() {
   const [showGo, setShowGo] = useState(false)
   const [resultsHidden, setResultsHidden] = useState(false)
   const [round, setRound] = useState(0)
+  const [raceId, setRaceId] = useState<string | null>(null)
+  const [raceStartError, setRaceStartError] = useState<string | null>(null)
+  const [saveStatus, setSaveStatus] = useState<SaveStatus>('idle')
+  const [saveError, setSaveError] = useState<string | null>(null)
+  const [coinsEarned, setCoinsEarned] = useState<number | null>(null)
+  const [savedWpm, setSavedWpm] = useState<number | null>(null)
+  const [savedAccuracy, setSavedAccuracy] = useState<number | null>(null)
+  const startedRoundRef = useRef<number | null>(null)
   const recordedRoundRef = useRef<number | null>(null)
+  const submitInFlightRef = useRef(false)
+  const { refreshPlayerData: refreshData } = { refreshPlayerData }
 
   const newRace = useCallback(() => {
     const nextAverage = getAverageWpm()
     const nextPassage = choosePassage(nextAverage)
-    const nextBots = createBots(nextAverage, nextPassage.text.length)
 
     setAverageWpm(nextAverage)
     setPassage(nextPassage)
-    setBots(nextBots)
+    setBots(createBots(nextAverage, nextPassage.text.length))
     setState(createState(nextPassage.text))
     setNow(0)
     setShowGo(false)
     setResultsHidden(false)
     setCountdown(3)
+    setRaceId(null)
+    setRaceStartError(null)
+    setSaveStatus('idle')
+    setSaveError(null)
+    setCoinsEarned(null)
+    setSavedWpm(null)
+    setSavedAccuracy(null)
+    submitInFlightRef.current = false
     setRound((current) => current + 1)
   }, [])
 
-  // Keyboard input is accepted only during an active race.
+  // Keyboard input is accepted only during an active server-started race.
   useEffect(() => {
     function onKeyDown(event: KeyboardEvent) {
       if (event.ctrlKey || event.metaKey || event.altKey) return
@@ -153,23 +174,59 @@ export default function TypingTest() {
     return () => window.removeEventListener('keydown', onKeyDown)
   }, [state.startTime, state.endTime])
 
-  // Each race gets one clean countdown. Timers are always cleaned up on restart.
+  // The server chooses and records the passage when the countdown finishes.
   useEffect(() => {
+    let cancelled = false
     const timers = [
       window.setTimeout(() => setCountdown(2), 1000),
       window.setTimeout(() => setCountdown(1), 2000),
       window.setTimeout(() => {
-        const time = performance.now()
-        setCountdown(null)
-        setState((previous) => startRace(previous, time))
-        setNow(time)
-        setShowGo(true)
+        if (startedRoundRef.current === round) return
+        startedRoundRef.current = round
+
+        void (async () => {
+          if (!supabase) {
+            if (!cancelled) setRaceStartError('The race service is unavailable. Please refresh and try again.')
+            return
+          }
+
+          const { data, error } = await supabase.functions.invoke('start-race', {
+            body: {},
+          })
+
+          if (cancelled) return
+          if (error || !data?.race_id || !data?.text || !data?.passage_id) {
+            setRaceStartError(error?.message || data?.error || 'Could not start your race. Please try again.')
+            return
+          }
+
+          const serverPassage: Passage = {
+            id: data.passage_id,
+            category: 'Everyday',
+            difficulty: 'Intermediate',
+            text: data.text,
+          }
+          const nextBots = createBots(averageWpm, serverPassage.text.length)
+          const time = performance.now()
+
+          setPassage(serverPassage)
+          setBots(nextBots)
+          setState(startRace(createState(serverPassage.text), time))
+          setRaceId(data.race_id)
+          setRaceStartError(null)
+          setCountdown(null)
+          setNow(time)
+          setShowGo(true)
+        })()
       }, 3000),
       window.setTimeout(() => setShowGo(false), 3700),
     ]
 
-    return () => timers.forEach((timer) => window.clearTimeout(timer))
-  }, [round])
+    return () => {
+      cancelled = true
+      timers.forEach((timer) => window.clearTimeout(timer))
+    }
+  }, [round, averageWpm])
 
   const started = state.startTime !== null
   const over = state.endTime !== null
@@ -190,14 +247,47 @@ export default function TypingTest() {
     return () => window.clearInterval(timer)
   }, [started, over])
 
+  const saveFinishedRace = useCallback(async (id: string, totalKeystrokes: number) => {
+    if (!supabase || submitInFlightRef.current) return
+    submitInFlightRef.current = true
+    setSaveStatus('saving')
+    setSaveError(null)
+
+    try {
+      const { data, error } = await supabase.functions.invoke('submit-race', {
+        body: { race_id: id, total_keystrokes: totalKeystrokes },
+      })
+
+      if (error || !data || typeof data.coins_awarded !== 'number') {
+        throw new Error(error?.message || data?.error || 'Your race could not be saved.')
+      }
+
+      setCoinsEarned(data.coins_awarded)
+      setSavedWpm(typeof data.wpm === 'number' ? data.wpm : null)
+      setSavedAccuracy(typeof data.accuracy === 'number' ? data.accuracy : null)
+      setSaveStatus('saved')
+      await refreshData()
+    } catch (cause) {
+      setSaveStatus('failed')
+      setSaveError(cause instanceof Error ? cause.message : 'Your race could not be saved.')
+      submitInFlightRef.current = false
+    }
+  }, [refreshData])
+
   useEffect(() => {
-    if (!finished || recordedRoundRef.current === round) return
+    if (!finished || !raceId || recordedRoundRef.current === round) return
 
     recordedRoundRef.current = round
     const completedStats = getStats(state, now)
     recordCompletedRace(completedStats.wpm)
     setAverageWpm(getAverageWpm())
-  }, [finished, round, state, now])
+    void saveFinishedRace(raceId, state.totalKeystrokes)
+  }, [finished, raceId, round, state, now, saveFinishedRace])
+
+  const retrySave = useCallback(() => {
+    if (!raceId || saveStatus === 'saving' || saveStatus === 'saved') return
+    void saveFinishedRace(raceId, state.totalKeystrokes)
+  }, [raceId, saveStatus, saveFinishedRace, state.totalKeystrokes])
 
   useEffect(() => {
     if (!over) return
@@ -213,12 +303,13 @@ export default function TypingTest() {
         return
       }
       event.preventDefault()
-      newRace()
+      if (disqualified || saveStatus === 'saved') newRace()
+      else if (saveStatus === 'failed') retrySave()
     }
 
     window.addEventListener('keydown', onEnter)
     return () => window.removeEventListener('keydown', onEnter)
-  }, [over, newRace])
+  }, [over, disqualified, saveStatus, newRace, retrySave])
 
   const stats = getStats(state, now)
   const playerFinishMs =
@@ -248,8 +339,6 @@ export default function TypingTest() {
   ]
 
   const errors = state.totalKeystrokes - state.correctKeystrokes
-  const points = Math.round((100 + stats.wpm / 2) * (stats.accuracy / 100))
-
   const rows: ResultRow[] =
     finished && playerFinishMs !== null
       ? [
@@ -257,8 +346,8 @@ export default function TypingTest() {
             name: 'You',
             isYou: true,
             isBot: false,
-            wpm: stats.wpm,
-            accuracy: stats.accuracy,
+            wpm: savedWpm ?? stats.wpm,
+            accuracy: savedAccuracy ?? stats.accuracy,
             timeMs: playerFinishMs,
             errors,
           },
@@ -289,6 +378,12 @@ export default function TypingTest() {
               {overlay}
             </div>
           )}
+          {raceStartError && (
+            <div className="countdown race-error" role="alert">
+              {raceStartError}
+              <button type="button" onClick={newRace}>Try again</button>
+            </div>
+          )}
         </div>
 
         <RaceDashboard
@@ -301,22 +396,31 @@ export default function TypingTest() {
             <div className="dash-message">
               <p>
                 {disqualified
-                  ? 'You were disqualified.'
-                  : 'Race complete.'}{' '}
-                Press Enter to race again.
+                  ? 'You were disqualified. This race was not counted.'
+                  : saveStatus === 'saved'
+                    ? 'Race saved! Your coins and stats have been updated.'
+                    : saveStatus === 'failed'
+                      ? `Your race was not saved: ${saveError ?? 'Please retry.'}`
+                      : 'Race complete. Saving your result...'}
               </p>
-              {finished && resultsHidden && (
+              {finished && saveStatus === 'failed' && (
                 <div className="dash-actions">
-                  <button
-                    type="button"
-                    className="secondary"
-                    onClick={() => setResultsHidden(false)}
-                  >
+                  <button type="button" onClick={retrySave}>Retry save</button>
+                </div>
+              )}
+              {finished && saveStatus === 'saved' && (
+                <div className="dash-actions">
+                  <button type="button" onClick={() => setResultsHidden(false)}>
                     Show results
                   </button>
                   <button type="button" onClick={newRace}>
                     Race again <span className="key-hint">Enter</span>
                   </button>
+                </div>
+              )}
+              {disqualified && (
+                <div className="dash-actions">
+                  <button type="button" onClick={newRace}>Race again</button>
                 </div>
               )}
             </div>
@@ -335,7 +439,10 @@ export default function TypingTest() {
             <RaceResults
               rows={rows}
               carSrc={CAR_SRC}
-              points={points}
+              coinsEarned={coinsEarned}
+              saveStatus={saveStatus}
+              saveError={saveError}
+              onRetrySave={retrySave}
               onRaceAgain={newRace}
               onMinimize={() => setResultsHidden(true)}
             />
