@@ -1,5 +1,6 @@
 import {
   createContext,
+  useCallback,
   useContext,
   useEffect,
   useMemo,
@@ -9,6 +10,50 @@ import {
 import type { Session, User } from '@supabase/supabase-js'
 import { isSupabaseConfigured, supabase } from '../lib/supabase'
 
+type ProfileRow = {
+  id: string
+  username: string
+  recovery_email: string | null
+}
+
+type WalletRow = {
+  coins: number
+  gems: number
+}
+
+type StatsRow = {
+  races_completed: number
+  wins: number
+  total_chars: number
+  correct_chars: number
+  best_wpm: number
+  average_wpm: number
+  last_race_at: string | null
+}
+
+type ProgressionRow = {
+  xp: number
+  level: number
+  season_id: string | null
+  season_xp: number
+}
+
+export type PlayerCar = {
+  id: string
+  car_id: string
+  acquired_at: string
+  acquisition_source: string
+  is_equipped: boolean
+}
+
+export type PlayerData = {
+  profile: ProfileRow
+  wallet: WalletRow
+  stats: StatsRow
+  progression: ProgressionRow
+  cars: PlayerCar[]
+}
+
 type AuthValue = {
   session: Session | null
   user: User | null
@@ -16,6 +61,10 @@ type AuthValue = {
   loading: boolean
   configured: boolean
   passwordRecovery: boolean
+  playerData: PlayerData | null
+  playerDataLoading: boolean
+  playerDataError: string | null
+  refreshPlayerData: () => Promise<void>
   signIn: (username: string, password: string) => Promise<void>
   signUp: (username: string, password: string, recoveryEmail?: string) => Promise<void>
   requestPasswordReset: (username: string) => Promise<void>
@@ -30,7 +79,7 @@ const AuthContext = createContext<AuthValue | null>(null)
 const LOGIN_DOMAIN = 'example.com'
 
 function loginAddress(username: string) {
-  return `${username.trim().toLowerCase()}@${LOGIN_DOMAIN}`
+  return username.trim().toLowerCase() + '@' + LOGIN_DOMAIN
 }
 
 function validateUsername(username: string) {
@@ -43,53 +92,110 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   const [session, setSession] = useState<Session | null>(null)
   const [loading, setLoading] = useState(true)
   const [passwordRecovery, setPasswordRecovery] = useState(false)
+  const [playerData, setPlayerData] = useState<PlayerData | null>(null)
+  const [playerDataLoading, setPlayerDataLoading] = useState(false)
+  const [playerDataError, setPlayerDataError] = useState<string | null>(null)
 
   useEffect(() => {
     if (new URLSearchParams(window.location.search).get('password-recovery') === '1') {
       setPasswordRecovery(true)
     }
-    const supabaseClient = supabase
-    if (!supabaseClient) {
+
+    if (!supabase) {
       setLoading(false)
       return
     }
 
-    supabaseClient.auth.getSession().then(({ data, error }) => {
-      if (error) console.error('Could not restore session:', error.message)
-      setSession(data.session)
+    let disposed = false
+    let authEventReceived = false
+
+    const { data } = supabase.auth.onAuthStateChange((_event, nextSession) => {
+      authEventReceived = true
+      setSession(nextSession)
       setLoading(false)
     })
 
-    const { data } = supabaseClient.auth.onAuthStateChange((event, nextSession) => {
-      setSession(nextSession)
-      if (event === 'PASSWORD_RECOVERY') setPasswordRecovery(true)
-
-      if (
-        (event === 'USER_UPDATED' || event === 'SIGNED_IN' || event === 'INITIAL_SESSION') &&
-        nextSession?.user.email
-      ) {
-        const verifiedEmail = nextSession.user.email
-        const userId = nextSession.user.id
-        if (!verifiedEmail.toLowerCase().endsWith(`@${LOGIN_DOMAIN}`)) {
-          window.setTimeout(() => {
-            void supabaseClient
-              .from('profiles')
-              .update({
-                recovery_email: verifiedEmail,
-                updated_at: new Date().toISOString(),
-              })
-              .eq('id', userId)
-          }, 0)
-        }
-      }
+    // INITIAL_SESSION from the auth listener normally resolves this. getSession
+    // is a fallback and cannot overwrite a newer auth event if it resolves later.
+    void supabase.auth.getSession().then(({ data: sessionData, error }) => {
+      if (disposed || authEventReceived) return
+      if (error) console.error('Could not restore session:', error.message)
+      setSession(sessionData.session)
+      setLoading(false)
     })
 
-    return () => data.subscription.unsubscribe()
+    return () => {
+      disposed = true
+      data.subscription.unsubscribe()
+    }
   }, [])
+
+  const userId = session?.user.id ?? null
+
+  const refreshPlayerData = useCallback(async () => {
+    if (!supabase || !userId) {
+      setPlayerData(null)
+      setPlayerDataError(null)
+      setPlayerDataLoading(false)
+      return
+    }
+
+    setPlayerDataLoading(true)
+    setPlayerDataError(null)
+
+    try {
+      const [profileResult, walletResult, statsResult, progressionResult, carsResult] =
+        await Promise.all([
+          supabase.from('profiles').select('id, username, recovery_email').eq('id', userId).maybeSingle(),
+          supabase.from('player_wallets').select('coins, gems').eq('user_id', userId).maybeSingle(),
+          supabase.from('player_stats').select('races_completed, wins, total_chars, correct_chars, best_wpm, average_wpm, last_race_at').eq('user_id', userId).maybeSingle(),
+          supabase.from('player_progression').select('xp, level, season_id, season_xp').eq('user_id', userId).maybeSingle(),
+          supabase.from('player_cars').select('id, car_id, acquired_at, acquisition_source, is_equipped').eq('user_id', userId).order('acquired_at', { ascending: true }),
+        ])
+
+      const firstError = [
+        profileResult.error,
+        walletResult.error,
+        statsResult.error,
+        progressionResult.error,
+        carsResult.error,
+      ].find(Boolean)
+
+      if (firstError) throw firstError
+      if (
+        !profileResult.data ||
+        !walletResult.data ||
+        !statsResult.data ||
+        !progressionResult.data ||
+        !carsResult.data
+      ) {
+        throw new Error('Your player data is incomplete. Please refresh or contact support.')
+      }
+
+      setPlayerData({
+        profile: profileResult.data as ProfileRow,
+        wallet: walletResult.data as WalletRow,
+        stats: statsResult.data as StatsRow,
+        progression: progressionResult.data as ProgressionRow,
+        cars: carsResult.data as PlayerCar[],
+      })
+    } catch (cause) {
+      setPlayerData(null)
+      setPlayerDataError(
+        cause instanceof Error ? cause.message : 'Could not load your saved player data.',
+      )
+    } finally {
+      setPlayerDataLoading(false)
+    }
+  }, [userId])
+
+  useEffect(() => {
+    void refreshPlayerData()
+  }, [refreshPlayerData])
 
   const value = useMemo<AuthValue>(() => {
     const user = session?.user ?? null
-    const username =
+    const metadataUsername =
       typeof user?.user_metadata?.username === 'string'
         ? user.user_metadata.username
         : null
@@ -97,10 +203,14 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     return {
       session,
       user,
-      username,
+      username: playerData?.profile.username ?? metadataUsername,
       loading,
       configured: isSupabaseConfigured,
       passwordRecovery,
+      playerData,
+      playerDataLoading,
+      playerDataError,
+      refreshPlayerData,
       async signIn(usernameInput, password) {
         if (!supabase) throw new Error('Supabase is not configured yet.')
         validateUsername(usernameInput)
@@ -148,7 +258,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
         const { error } = await supabase.functions.invoke('request-password-reset', {
           body: {
             username: usernameInput.trim(),
-            redirectTo: `${window.location.origin}/?password-recovery=1`,
+            redirectTo: window.location.origin + '/?password-recovery=1',
           },
         })
         if (error) throw error
@@ -179,6 +289,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
           .update({ username: nextUsername.trim().toLowerCase(), updated_at: new Date().toISOString() })
           .eq('id', user.id)
         if (profileError) throw profileError
+        await refreshPlayerData()
       },
       async updateRecoveryEmail(emailInput, currentPassword) {
         if (!supabase || !user?.email) throw new Error('You must be logged in.')
@@ -206,12 +317,20 @@ export function AuthProvider({ children }: { children: ReactNode }) {
         if (sessionError) throw sessionError
         const { error } = await supabase.auth.updateUser(
           { email },
-          { emailRedirectTo: `${window.location.origin}/?email-verified=1` },
+          { emailRedirectTo: window.location.origin + '/?email-verified=1' },
         )
         if (error) throw error
       },
     }
-  }, [session, loading, passwordRecovery])
+  }, [
+    session,
+    loading,
+    passwordRecovery,
+    playerData,
+    playerDataLoading,
+    playerDataError,
+    refreshPlayerData,
+  ])
 
   return <AuthContext.Provider value={value}>{children}</AuthContext.Provider>
 }
