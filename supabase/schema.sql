@@ -270,3 +270,130 @@ $$;
 
 revoke all on function public.equip_player_car(uuid) from public, anon;
 grant execute on function public.equip_player_car(uuid) to authenticated;
+
+
+-- Server-controlled race sessions, configurable coin rewards, and audit ledger.
+create table if not exists public.race_reward_settings (
+  id integer primary key default 1 check (id = 1),
+  speed_rewards jsonb not null default '[
+    {"min_wpm":0,"coins":1},{"min_wpm":30,"coins":2},{"min_wpm":50,"coins":3},
+    {"min_wpm":70,"coins":4},{"min_wpm":90,"coins":5},{"min_wpm":110,"coins":6},
+    {"min_wpm":130,"coins":7},{"min_wpm":150,"coins":8}
+  ]'::jsonb,
+  accuracy_rewards jsonb not null default '[
+    {"min_accuracy":95,"coins":1},{"min_accuracy":98,"coins":2},{"min_accuracy":99.5,"coins":3}
+  ]'::jsonb,
+  max_wpm numeric(7,2) not null default 250 check (max_wpm between 100 and 400),
+  max_coins_per_race integer not null default 12 check (max_coins_per_race between 1 and 100),
+  updated_at timestamptz not null default now()
+);
+insert into public.race_reward_settings (id) values (1) on conflict (id) do nothing;
+
+create table if not exists public.race_sessions (
+  id uuid primary key default gen_random_uuid(),
+  user_id uuid not null references auth.users(id) on delete cascade,
+  passage_id text not null,
+  passage_text text not null,
+  started_at timestamptz not null default now(),
+  status text not null default 'started' check (status in ('started','completed','expired')),
+  completed_at timestamptz,
+  elapsed_ms integer,
+  total_keystrokes integer,
+  correct_chars integer,
+  wpm numeric(7,2),
+  accuracy numeric(5,2),
+  coins_awarded integer,
+  created_at timestamptz not null default now()
+);
+create index if not exists race_sessions_user_created_idx on public.race_sessions(user_id, created_at desc);
+create unique index if not exists race_sessions_one_active_per_user_idx on public.race_sessions(user_id) where status = 'started';
+
+create table if not exists public.player_coin_transactions (
+  id uuid primary key default gen_random_uuid(),
+  user_id uuid not null references auth.users(id) on delete cascade,
+  amount bigint not null,
+  balance_after bigint not null check (balance_after >= 0),
+  transaction_type text not null check (transaction_type in ('race_reward','crate_purchase','duplicate_sale','admin_adjustment')),
+  reference_type text,
+  reference_id uuid,
+  description text,
+  created_at timestamptz not null default now()
+);
+create index if not exists player_coin_transactions_user_created_idx on public.player_coin_transactions(user_id, created_at desc);
+create unique index if not exists player_coin_transactions_reference_idx
+  on public.player_coin_transactions(reference_type, reference_id)
+  where reference_type is not null and reference_id is not null;
+
+alter table public.race_sessions enable row level security;
+alter table public.race_reward_settings enable row level security;
+alter table public.player_coin_transactions enable row level security;
+revoke all on public.race_sessions, public.race_reward_settings, public.player_coin_transactions from anon, authenticated;
+grant all on public.race_sessions, public.race_reward_settings, public.player_coin_transactions to service_role;
+
+create or replace function public.submit_race_result(p_race_id uuid, p_user_id uuid, p_total_keystrokes integer)
+returns jsonb
+language plpgsql
+security definer
+set search_path = ''
+as $$
+declare
+  v_race public.race_sessions%rowtype;
+  v_settings public.race_reward_settings%rowtype;
+  v_correct_chars integer;
+  v_elapsed_ms integer;
+  v_wpm numeric(7,2);
+  v_accuracy numeric(5,2);
+  v_speed_coins integer := 0;
+  v_accuracy_coins integer := 0;
+  v_reward integer := 0;
+  v_min_elapsed_ms integer;
+  v_balance bigint;
+begin
+  if p_total_keystrokes is null or p_total_keystrokes < 1 then raise exception 'Invalid race input.'; end if;
+  select * into v_race from public.race_sessions where id = p_race_id and user_id = p_user_id for update;
+  if not found then raise exception 'Race session not found.'; end if;
+  if v_race.status = 'completed' then
+    return jsonb_build_object('race_id',v_race.id,'wpm',v_race.wpm,'accuracy',v_race.accuracy,
+      'coins_awarded',v_race.coins_awarded,'races_completed',(select s.races_completed from public.player_stats s where s.user_id=p_user_id));
+  end if;
+  if v_race.status <> 'started' then raise exception 'This race session is no longer active.'; end if;
+  select * into v_settings from public.race_reward_settings where id=1;
+  if not found then raise exception 'Race reward settings are unavailable.'; end if;
+  v_correct_chars := char_length(v_race.passage_text);
+  v_elapsed_ms := greatest(1,floor(extract(epoch from (clock_timestamp()-v_race.started_at))*1000)::integer);
+  if v_elapsed_ms > 300000 then raise exception 'Race session expired. Please start another race.'; end if;
+  if p_total_keystrokes < v_correct_chars or p_total_keystrokes > v_correct_chars*3 then raise exception 'Race input did not pass validation.'; end if;
+  v_min_elapsed_ms := greatest(1000,ceil((v_correct_chars::numeric/5.0)/(v_settings.max_wpm/60.0)*60000.0)::integer-300);
+  if v_elapsed_ms < v_min_elapsed_ms then raise exception 'Race finished faster than the allowed limit.'; end if;
+  v_wpm := round((v_correct_chars::numeric/5.0)/(v_elapsed_ms::numeric/60000.0),2);
+  if v_wpm > v_settings.max_wpm then raise exception 'Race speed exceeded the validation limit.'; end if;
+  v_accuracy := round((v_correct_chars::numeric/p_total_keystrokes::numeric)*100.0,2);
+  select coalesce(max((item->>'coins')::integer),0) into v_speed_coins
+    from jsonb_array_elements(v_settings.speed_rewards) as rewards(item)
+    where v_wpm >= (item->>'min_wpm')::numeric;
+  select coalesce(max((item->>'coins')::integer),0) into v_accuracy_coins
+    from jsonb_array_elements(v_settings.accuracy_rewards) as rewards(item)
+    where v_accuracy >= (item->>'min_accuracy')::numeric;
+  v_reward := least(v_settings.max_coins_per_race,v_speed_coins+v_accuracy_coins);
+  update public.race_sessions set status='completed',completed_at=clock_timestamp(),elapsed_ms=v_elapsed_ms,
+    total_keystrokes=p_total_keystrokes,correct_chars=v_correct_chars,wpm=v_wpm,accuracy=v_accuracy,coins_awarded=v_reward
+    where id=p_race_id;
+  update public.player_wallets set coins=coins+v_reward,updated_at=clock_timestamp()
+    where user_id=p_user_id returning coins into v_balance;
+  if not found then raise exception 'Player wallet was not found.'; end if;
+  if v_reward > 0 then
+    insert into public.player_coin_transactions(user_id,amount,balance_after,transaction_type,reference_type,reference_id,description)
+    values(p_user_id,v_reward,v_balance,'race_reward','race',p_race_id,'Race completion reward');
+  end if;
+  update public.player_stats set races_completed=races_completed+1,total_chars=total_chars+v_correct_chars,
+    correct_chars=correct_chars+v_correct_chars,best_wpm=greatest(best_wpm,v_wpm),
+    average_wpm=round(((average_wpm*races_completed)+v_wpm)/(races_completed+1),2),
+    last_race_at=clock_timestamp(),updated_at=clock_timestamp() where user_id=p_user_id;
+  if not found then raise exception 'Player statistics were not found.'; end if;
+  return jsonb_build_object('race_id',p_race_id,'wpm',v_wpm,'accuracy',v_accuracy,
+    'coins_awarded',v_reward,'coin_balance',v_balance,
+    'races_completed',(select s.races_completed from public.player_stats s where s.user_id=p_user_id));
+end;
+$$;
+revoke all on function public.submit_race_result(uuid,uuid,integer) from public,anon,authenticated;
+grant execute on function public.submit_race_result(uuid,uuid,integer) to service_role;
