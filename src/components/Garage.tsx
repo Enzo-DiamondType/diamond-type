@@ -1,18 +1,85 @@
-import { useAuth } from '../auth/useAuth'
+import { useMemo, useState } from 'react'
+import { supabase } from '../lib/supabase'
+import { useAuth, type PlayerCar } from '../auth/useAuth'
 import './Garage.css'
+
+type CarInfo = {
+  name: string
+  rarity: string
+  pack: string
+  image?: string
+}
+
+const CAR_CATALOG: Record<string, CarInfo> = {
+  starter: { name: 'Starter', rarity: 'Common', pack: 'Miscellaneous', image: '/cars/starter.png' },
+}
+
+const RARITY_ORDER = ['Common', 'Uncommon', 'Rare', 'Epic', 'Legendary', 'Diamond', 'Admin', 'Event-win-only']
 
 function formatNumber(value: number) {
   return new Intl.NumberFormat().format(Number(value) || 0)
 }
 
+function getCarInfo(car: PlayerCar): CarInfo {
+  const known = CAR_CATALOG[car.car_id]
+  if (known) return known
+  const pack = car.acquisition_source === 'starter' || !car.acquisition_source
+    ? 'Miscellaneous'
+    : car.acquisition_source.replace(/[-_]/g, ' ').replace(/\b\w/g, letter => letter.toUpperCase())
+  const name = car.car_id.replace(/[-_]/g, ' ').replace(/\b\w/g, letter => letter.toUpperCase())
+  return { name, rarity: 'Unassigned', pack }
+}
+
+function sortCars(cars: PlayerCar[]) {
+  return [...cars].sort((a, b) => {
+    const rarityA = RARITY_ORDER.indexOf(getCarInfo(a).rarity)
+    const rarityB = RARITY_ORDER.indexOf(getCarInfo(b).rarity)
+    const rankA = rarityA < 0 ? RARITY_ORDER.length : rarityA
+    const rankB = rarityB < 0 ? RARITY_ORDER.length : rarityB
+    return rankA - rankB || getCarInfo(a).name.localeCompare(getCarInfo(b).name)
+  })
+}
+
 export default function Garage() {
   const {
     username,
+    displayName,
     playerData,
     playerDataLoading,
     playerDataError,
     refreshPlayerData,
   } = useAuth()
+  const [equippingId, setEquippingId] = useState<string | null>(null)
+  const [equipError, setEquipError] = useState('')
+
+  const groups = useMemo(() => {
+    if (!playerData) return []
+    const grouped = new Map<string, PlayerCar[]>()
+    for (const car of playerData.cars) {
+      const pack = getCarInfo(car).pack
+      const current = grouped.get(pack) || []
+      current.push(car)
+      grouped.set(pack, current)
+    }
+    const entries = [...grouped.entries()]
+    entries.sort(([a], [b]) => a === 'Miscellaneous' ? 1 : b === 'Miscellaneous' ? -1 : a.localeCompare(b))
+    return entries.map(([name, cars]) => ({ name, cars: sortCars(cars) }))
+  }, [playerData])
+
+  async function equipCar(car: PlayerCar) {
+    if (car.is_equipped || !supabase) return
+    setEquippingId(car.id)
+    setEquipError('')
+    try {
+      const { error } = await supabase.rpc('equip_player_car', { p_car_instance_id: car.id })
+      if (error) throw error
+      await refreshPlayerData()
+    } catch (error) {
+      setEquipError(error instanceof Error ? error.message : 'Could not equip that vehicle.')
+    } finally {
+      setEquippingId(null)
+    }
+  }
 
   if (playerDataLoading && !playerData) {
     return <main className="garage-page"><p className="garage-status">Loading your garage…</p></main>
@@ -21,7 +88,7 @@ export default function Garage() {
   if (playerDataError || !playerData) {
     return (
       <main className="garage-page">
-        <section className="garage-panel garage-error">
+        <section className="garage-error">
           <h1>We couldn't load your garage</h1>
           <p>{playerDataError || 'Your saved player data is not available yet.'}</p>
           <button type="button" onClick={() => { void refreshPlayerData() }}>Try again</button>
@@ -30,74 +97,85 @@ export default function Garage() {
     )
   }
 
-  const equippedCar = playerData.cars.find((car) => car.is_equipped)
-  const equippedName = equippedCar?.car_id === 'starter'
-    ? 'Starter'
-    : equippedCar?.car_id || 'No car equipped'
+  const equippedCar = playerData.cars.find(car => car.is_equipped)
+  const equippedInfo = equippedCar ? getCarInfo(equippedCar) : null
 
   return (
     <main className="garage-page">
-      <header className="garage-heading">
+      <header className="garage-header">
         <div>
-          <p className="garage-eyebrow">YOUR COLLECTION</p>
-          <h1>{username || 'Racer'}'s Garage</h1>
-          <p className="garage-subtitle">Your progress is connected to your Diamond Type account.</p>
+          <p className="garage-eyebrow">DIAMOND TYPE GARAGE</p>
+          <h1>{displayName || username || 'Racer'}'s Garage</h1>
+          <p className="garage-handle">@{username || 'player'}</p>
         </div>
-        <div className="garage-level">
-          <span>LEVEL</span>
-          <strong>{formatNumber(playerData.progression.level)}</strong>
-          <small>{formatNumber(playerData.progression.xp)} XP</small>
+        <div className="garage-wallet" aria-label="Coin balance">
+          <span className="garage-coin-symbol">◈</span>
+          <div><span>YOUR COINS</span><strong>{formatNumber(playerData.wallet.coins)}</strong></div>
         </div>
       </header>
 
-      <section className="garage-wallet" aria-label="Wallet">
-        <article className="garage-balance">
-          <span className="balance-icon coin-icon">◈</span>
-          <div><span>Coins</span><strong>{formatNumber(playerData.wallet.coins)}</strong></div>
-        </article>
-        <article className="garage-balance">
-          <span className="balance-icon gem-icon">◆</span>
-          <div><span>Gems</span><strong>{formatNumber(playerData.wallet.gems)}</strong></div>
-        </article>
-      </section>
-
-      <section className="garage-panel">
-        <div className="garage-section-heading">
-          <div><p className="garage-eyebrow">CURRENT VEHICLE</p><h2>Equipped car</h2></div>
-          <span className="garage-count">{playerData.cars.length} owned</span>
+      <section className="garage-feature">
+        <div className="garage-feature-copy">
+          <p className="garage-eyebrow">CURRENTLY EQUIPPED</p>
+          <h2>{equippedInfo?.name || 'No vehicle equipped'}</h2>
+          <span className="garage-rarity common">{equippedInfo?.rarity || '—'}</span>
+          <p>Cosmetic vehicle. Every car races on equal terms.</p>
         </div>
-        <div className="garage-featured-car">
-          {equippedCar?.car_id === 'starter' ? (
-            <img src="/cars/starter.png" alt="Starter car" />
-          ) : (
-            <div className="garage-car-placeholder">◆</div>
-          )}
-          <div><strong>{equippedName}</strong><span>Cosmetic vehicle · No performance advantage</span></div>
+        <div className="garage-feature-art">
+          {equippedInfo?.image
+            ? <img src={equippedInfo.image} alt={equippedInfo.name} />
+            : <span className="garage-art-placeholder">◆</span>}
         </div>
       </section>
 
-      <section className="garage-stats">
-        <article className="garage-stat"><span>Races</span><strong>{formatNumber(playerData.stats.races_completed)}</strong></article>
-        <article className="garage-stat"><span>Wins</span><strong>{formatNumber(playerData.stats.wins)}</strong></article>
-        <article className="garage-stat"><span>Best WPM</span><strong>{Number(playerData.stats.best_wpm).toFixed(0)}</strong></article>
+      <section className="garage-stats" aria-label="Racing statistics">
+        <div><span>RACES</span><strong>{formatNumber(playerData.stats.races_completed)}</strong></div>
+        <div><span>WINS</span><strong>{formatNumber(playerData.stats.wins)}</strong></div>
+        <div><span>BEST WPM</span><strong>{Number(playerData.stats.best_wpm).toFixed(0)}</strong></div>
       </section>
 
-      <section className="garage-panel garage-inventory">
-        <div className="garage-section-heading">
-          <div><p className="garage-eyebrow">YOUR COLLECTION</p><h2>Owned cars</h2></div>
-          <span className="garage-count">{playerData.cars.length} vehicles</span>
+      <section className="garage-collection">
+        <div className="garage-collection-heading">
+          <div><p className="garage-eyebrow">YOUR VEHICLES</p><h2>Collection</h2></div>
+          <span>{playerData.cars.length} {playerData.cars.length === 1 ? 'car' : 'cars'} owned</span>
         </div>
-        <div className="garage-car-grid">
-          {playerData.cars.map((car) => (
-            <article className={car.is_equipped ? 'garage-car-card equipped' : 'garage-car-card'} key={car.id}>
-              {car.car_id === 'starter'
-                ? <img src="/cars/starter.png" alt="" />
-                : <div className="garage-car-placeholder">◆</div>}
-              <strong>{car.car_id === 'starter' ? 'Starter' : car.car_id}</strong>
-              <span>{car.is_equipped ? 'Equipped' : 'Owned'}</span>
-            </article>
-          ))}
-        </div>
+        {equipError && <p className="garage-error-message" role="alert">{equipError}</p>}
+        {groups.map(group => (
+          <section className="garage-pack" key={group.name}>
+            <div className="garage-pack-heading">
+              <h3>{group.name}</h3>
+              <span>{group.cars.length} owned</span>
+            </div>
+            <div className="garage-car-grid">
+              {group.cars.map(car => {
+                const info = getCarInfo(car)
+                const equipped = car.is_equipped
+                const rarityClass = info.rarity.toLowerCase().replace(/[^a-z0-9]+/g, '-')
+                return (
+                  <button
+                    type="button"
+                    className={`garage-car-card rarity-${rarityClass}${equipped ? ' equipped' : ''}`}
+                    key={car.id}
+                    onClick={() => { void equipCar(car) }}
+                    disabled={equipped || equippingId !== null}
+                    aria-pressed={equipped}
+                    title={equipped ? 'Currently equipped' : `Equip ${info.name}`}
+                  >
+                    <span className="garage-car-art">
+                      {info.image ? <img src={info.image} alt="" /> : <span className="garage-car-placeholder">◆</span>}
+                    </span>
+                    <span className="garage-car-info">
+                      <strong>{info.name}</strong>
+                      <span className="garage-rarity-label">{info.rarity}</span>
+                      <span className="garage-car-state">{equippingId === car.id ? 'Equipping…' : equipped ? '✓ Equipped' : 'Click to equip'}</span>
+                    </span>
+                  </button>
+                )
+              })}
+            </div>
+          </section>
+        ))}
+        {playerData.cars.length === 0 && <p className="garage-empty">Your collection is empty. Visit the Shop when crates become available.</p>}
       </section>
     </main>
   )
