@@ -101,7 +101,7 @@ function Lane({ racer }: { racer: Racer }) {
 }
 
 export default function TypingTest() {
-  const { refreshPlayerData: refreshData } = useAuth()
+  const { refreshPlayerData: refreshData, playerData } = useAuth()
   const [averageWpm, setAverageWpm] = useState(() => getAverageWpm())
   const [passage, setPassage] = useState<Passage>(() => choosePassage(getAverageWpm()))
   const [bots, setBots] = useState(() =>
@@ -187,7 +187,8 @@ export default function TypingTest() {
 
         void (async () => {
           if (!supabase) {
-            if (!cancelled) setRaceStartError('The race service is unavailable. Please refresh and try again.')
+            if (!cancelled) setCountdown(null)
+            setRaceStartError('The race service is unavailable. Please refresh and try again.')
             return
           }
 
@@ -197,6 +198,7 @@ export default function TypingTest() {
 
           if (cancelled) return
           if (error || !data?.race_id || !data?.text || !data?.passage_id) {
+            setCountdown(null)
             setRaceStartError(error?.message || data?.error || 'Could not start your race. Please try again.')
             return
           }
