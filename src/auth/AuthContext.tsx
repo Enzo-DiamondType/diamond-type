@@ -57,7 +57,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     try {
       if (!supabase) throw new Error('Supabase is not configured yet.')
 
-      const [profileResult, walletResult, statsResult, progressionResult, carsResult] =
+      const [profileResult, walletResult, statsResult, carsResult] =
         await Promise.all([
           supabase.from('profiles').select('id, username, display_name, recovery_email').eq('id', userId).maybeSingle(),
           supabase.from('player_wallets').select('coins').eq('user_id', userId).maybeSingle(),
@@ -190,14 +190,11 @@ export function AuthProvider({ children }: { children: ReactNode }) {
         })
         if (sessionError) throw sessionError
       },
-      async signUp(usernameInput, password, recoveryEmail) {
+      async signUp(usernameInput, displayNameInput, password) {
         if (!supabase) throw new Error('Supabase is not configured yet.')
         validateUsername(usernameInput)
+        validateDisplayName(displayNameInput)
         if (password.length < 8) throw new Error('Your password must be at least 8 characters.')
-        const email = recoveryEmail?.trim()
-        if (email && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) {
-          throw new Error('Enter a valid recovery email or leave it blank.')
-        }
 
         const { data, error } = await supabase.auth.signUp({
           email: loginAddress(usernameInput),
