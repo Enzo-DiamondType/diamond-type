@@ -11,7 +11,7 @@ type Props = {
 }
 
 export default function TopBar({ activePage, onNavigate, onSettingsClick }: Props) {
-  const { username, signOut } = useAuth()
+  const { username, displayName, signOut } = useAuth()
   const [menuOpen, setMenuOpen] = useState(false)
   const [error, setError] = useState('')
 
@@ -55,7 +55,6 @@ export default function TopBar({ activePage, onNavigate, onSettingsClick }: Prop
           </button>
           <button type="button" className="nav-btn" disabled title="Coming soon">Shop</button>
           <button type="button" className="nav-btn" disabled title="Coming soon">Leaderboards</button>
-          <button type="button" className="nav-btn" disabled title="Coming soon">Teams</button>
         </nav>
 
         <div className="topbar-actions">
@@ -66,13 +65,13 @@ export default function TopBar({ activePage, onNavigate, onSettingsClick }: Prop
               aria-expanded={menuOpen}
               onClick={() => setMenuOpen((open) => !open)}
             >
-              <span className="account-avatar">{(username || 'P').slice(0, 1).toUpperCase()}</span>
-              <span>{username || 'Player'}</span>
+              <span className="account-avatar">{(displayName || 'P').slice(0, 1).toUpperCase()}</span>
+              <span>{displayName || 'Player'}</span>
               <span aria-hidden="true">⌄</span>
             </button>
             {menuOpen && (
               <div className="account-dropdown">
-                <div className="account-dropdown-name">{username || 'Player'}</div>
+                <div className="account-dropdown-name"><strong>{displayName || 'Player'}</strong><small>@{username || 'player'}</small></div>
                 <button type="button" onClick={() => { setMenuOpen(false); onSettingsClick() }}>Account settings</button>
                 <button type="button" onClick={handleSignOut}>Log out</button>
                 {error && <p className="account-error">{error}</p>}
