@@ -25,12 +25,15 @@ export default function TypingText({
     const lineHeight = Number.parseFloat(getComputedStyle(box).lineHeight)
     if (!Number.isFinite(lineHeight) || lineHeight <= 0) return
 
-    const relativeTop = current.offsetTop - box.offsetTop
-    const currentLine = Math.max(0, Math.floor(relativeTop / lineHeight))
-    const targetScroll = Math.max(0, (currentLine - 1) * lineHeight)
+    const boxRect = box.getBoundingClientRect()
+    const currentRect = current.getBoundingClientRect()
+    const lowerEdge = boxRect.bottom - lineHeight * 0.65
+    const upperEdge = boxRect.top + lineHeight * 0.35
 
-    if (Math.abs(box.scrollTop - targetScroll) > lineHeight / 2) {
-      box.scrollTo({ top: targetScroll, behavior: 'smooth' })
+    if (currentRect.bottom > lowerEdge) {
+      box.scrollTo({ top: box.scrollTop + lineHeight, behavior: 'smooth' })
+    } else if (currentRect.top < upperEdge && box.scrollTop > 0) {
+      box.scrollTo({ top: Math.max(0, box.scrollTop - lineHeight), behavior: 'smooth' })
     }
   }, [position, started])
 
