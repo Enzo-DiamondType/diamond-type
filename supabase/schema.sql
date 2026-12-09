@@ -283,7 +283,7 @@ create table if not exists public.race_reward_settings (
   accuracy_rewards jsonb not null default '[
     {"min_accuracy":95,"coins":1},{"min_accuracy":98,"coins":2},{"min_accuracy":99.5,"coins":3}
   ]'::jsonb,
-  max_wpm numeric(7,2) not null default 250 check (max_wpm between 100 and 400),
+  max_wpm numeric(7,2) not null default 400 check (max_wpm between 100 and 400),
   max_coins_per_race integer not null default 12 check (max_coins_per_race between 1 and 100),
   updated_at timestamptz not null default now()
 );
@@ -303,8 +303,17 @@ create table if not exists public.race_sessions (
   wpm numeric(7,2),
   accuracy numeric(5,2),
   coins_awarded integer,
+  matchmaking_wpm numeric(7,2),
+  speed_zone text,
+  target_duration_ms integer,
   created_at timestamptz not null default now()
 );
+alter table public.race_sessions
+  add column if not exists matchmaking_wpm numeric(7,2),
+  add column if not exists speed_zone text,
+  add column if not exists target_duration_ms integer;
+
+update public.race_reward_settings set max_wpm=400, updated_at=now() where max_wpm=250;
 create index if not exists race_sessions_user_created_idx on public.race_sessions(user_id, created_at desc);
 create unique index if not exists race_sessions_one_active_per_user_idx on public.race_sessions(user_id) where status = 'started';
 
