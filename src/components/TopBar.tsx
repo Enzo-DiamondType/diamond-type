@@ -2,21 +2,16 @@ import { useState } from 'react'
 import { useAuth } from '../auth/AuthContext'
 import './TopBar.css'
 
-const NAV = [
-  { label: 'Race', active: true },
-  { label: 'Garage', active: false },
-  { label: 'Shop', active: false },
-  { label: 'Leaderboards', active: false },
-  { label: 'Teams', active: false },
-]
+type AppPage = 'garage' | 'race'
 
 type Props = {
-  onAuthClick: () => void
+  activePage: AppPage
+  onNavigate: (page: AppPage) => void
   onSettingsClick: () => void
 }
 
-export default function TopBar({ onAuthClick, onSettingsClick }: Props) {
-  const { user, username, signOut } = useAuth()
+export default function TopBar({ activePage, onNavigate, onSettingsClick }: Props) {
+  const { username, signOut } = useAuth()
   const [menuOpen, setMenuOpen] = useState(false)
   const [error, setError] = useState('')
 
@@ -42,48 +37,48 @@ export default function TopBar({ onAuthClick, onSettingsClick }: Props) {
         </a>
 
         <nav className="topbar-nav" aria-label="Main">
-          {NAV.map((item) => (
-            <button
-              key={item.label}
-              type="button"
-              className={item.active ? 'nav-btn active' : 'nav-btn'}
-              disabled={!item.active}
-              aria-current={item.active ? 'page' : undefined}
-              title={item.active ? undefined : 'Coming soon'}
-            >
-              {item.label}
-            </button>
-          ))}
+          <button
+            type="button"
+            className={activePage === 'garage' ? 'nav-btn active' : 'nav-btn'}
+            aria-current={activePage === 'garage' ? 'page' : undefined}
+            onClick={() => onNavigate('garage')}
+          >
+            Garage
+          </button>
+          <button
+            type="button"
+            className={activePage === 'race' ? 'nav-btn active' : 'nav-btn'}
+            aria-current={activePage === 'race' ? 'page' : undefined}
+            onClick={() => onNavigate('race')}
+          >
+            Race
+          </button>
+          <button type="button" className="nav-btn" disabled title="Coming soon">Shop</button>
+          <button type="button" className="nav-btn" disabled title="Coming soon">Leaderboards</button>
+          <button type="button" className="nav-btn" disabled title="Coming soon">Teams</button>
         </nav>
 
         <div className="topbar-actions">
-          {user ? (
-            <div className="account-menu-wrap">
-              <button
-                type="button"
-                className="account-trigger"
-                aria-expanded={menuOpen}
-                onClick={() => setMenuOpen((open) => !open)}
-              >
-                <span className="account-avatar">{(username || 'P').slice(0, 1).toUpperCase()}</span>
-                <span>{username || 'Player'}</span>
-                <span aria-hidden="true">⌄</span>
-              </button>
-              {menuOpen && (
-                <div className="account-dropdown">
-                  <div className="account-dropdown-name">{username || 'Player'}</div>
-                  <button type="button" onClick={() => { setMenuOpen(false); onSettingsClick() }}>Account settings</button>
-                  <button type="button" onClick={handleSignOut}>Log out</button>
-                  {error && <p className="account-error">{error}</p>}
-                </div>
-              )}
-            </div>
-          ) : (
-            <>
-              <button type="button" className="nav-btn" onClick={onAuthClick}>Log in</button>
-              <button type="button" className="signup-btn" onClick={onAuthClick}>Sign up</button>
-            </>
-          )}
+          <div className="account-menu-wrap">
+            <button
+              type="button"
+              className="account-trigger"
+              aria-expanded={menuOpen}
+              onClick={() => setMenuOpen((open) => !open)}
+            >
+              <span className="account-avatar">{(username || 'P').slice(0, 1).toUpperCase()}</span>
+              <span>{username || 'Player'}</span>
+              <span aria-hidden="true">⌄</span>
+            </button>
+            {menuOpen && (
+              <div className="account-dropdown">
+                <div className="account-dropdown-name">{username || 'Player'}</div>
+                <button type="button" onClick={() => { setMenuOpen(false); onSettingsClick() }}>Account settings</button>
+                <button type="button" onClick={handleSignOut}>Log out</button>
+                {error && <p className="account-error">{error}</p>}
+              </div>
+            )}
+          </div>
         </div>
       </div>
     </header>
