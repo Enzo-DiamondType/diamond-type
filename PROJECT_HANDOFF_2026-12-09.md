@@ -329,3 +329,35 @@ The server controls the passage, session start time, WPM calculation, reward cal
 ### Race-save bug fix — December 9, 2026
 
 The first live test successfully created a server race session, but the submit RPC rejected the result with `Race finished faster than the allowed limit.` Supabase Postgres logs confirmed this exact exception. Root cause: the minimum-duration formula converted seconds to milliseconds using 60,000 instead of 1,000, making the allowed minimum 60 times too long. Corrected the deployed `submit_race_result` function and `supabase/schema.sql` to use `*1000.0`. This is a server-side validation fix; it does not relax the configured maximum WPM or client-side result protections. Re-test a fresh race in the development preview after this correction.
+
+
+## 16. Server-side speed zones and scaled passages — December 9, 2026 update
+
+Implemented on `development`; the updated `start-race` Edge Function is deployed to Supabase (version 4, JWT verification enabled).
+
+- The server now reads the player's most recent 10 completed race results from `race_sessions` and calculates the rolling WPM average. If fewer than 10 races exist, it averages the available completed races. A new player starts with a 45 WPM fallback.
+- Browser localStorage race history no longer influences matchmaking or passage selection.
+- Anti-sandbagging uses a server-calculated floor: matchmaking WPM cannot fall more than 40 WPM below the player's verified career-best WPM. The actual rolling average is still returned separately for display.
+- The server assigns speed-zone labels:
+  - 1–10 and 11–20 WPM.
+  - 5-WPM brackets from 21–70.
+  - 10-WPM brackets from 71–120.
+  - 20-WPM brackets from 121–180.
+  - 181–269 and 270+ WPM.
+- The server targets a 25-second passage using `average WPM × 25 / 12` characters, selects randomly from the three closest available passage lengths, and returns the rolling average, matchmaking WPM, speed zone, passage length, and target duration to the client.
+- Expanded the server passage bank to 37 varied passages, including short passages for low-speed brackets and longer passages for faster typists. Passage text is stored with the server-issued race session, so the submitted result is validated against the exact passage assigned.
+- Added `matchmaking_wpm`, `speed_zone`, and `target_duration_ms` to `race_sessions`. The live migration was applied successfully.
+- Increased the server WPM validation ceiling from 250 to 400 so the 270+ bracket is supported.
+- The race UI now displays the speed zone and rolling matchmaking average, and local bot speeds are based on the server-returned matchmaking WPM across the full supported range.
+- Updated the typing text scroll behavior so the active character remains in view as longer passages move through the typing area.
+- Garage overview now shows **Average WPM** instead of **Best WPM**. Best WPM remains saved in the stats table for the future Stats page.
+
+### Boundaries and remaining work
+
+- These are server-calculated speed brackets and server-selected passages, but there is not yet real human matchmaking or synchronized multiplayer. Current opponents remain local practice bots.
+- Bot opponents are simulations and do not create fake accounts or increment official wins.
+- The current accuracy calculation still uses a client-submitted keystroke count with server-side bounds. WPM, passage, start time, speed zone, and rewards are server-controlled, but full input-event anti-cheat is not yet implemented.
+- The 25-second duration is a target, not a guarantee: the available passage bank has discrete lengths, and passage selection chooses among the three closest options.
+- The user should test several races in the development preview, especially after the first few completed races, to confirm the rolling average, speed-zone label, passage length, scrolling, and saved rewards behave as expected.
+- GitHub Actions build/lint checks passed for commits through `478d96e`; the follow-up stable-ref cleanup commit `cc7d396` should be checked in Actions before claiming the latest head is fully validated.
+- All work remains on `development`. `main` remains untouched.
