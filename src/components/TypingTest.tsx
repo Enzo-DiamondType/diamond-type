@@ -101,7 +101,7 @@ function Lane({ racer }: { racer: Racer }) {
 }
 
 export default function TypingTest() {
-  const { refreshPlayerData } = useAuth()
+  const { refreshPlayerData: refreshData } = useAuth()
   const [averageWpm, setAverageWpm] = useState(() => getAverageWpm())
   const [passage, setPassage] = useState<Passage>(() => choosePassage(getAverageWpm()))
   const [bots, setBots] = useState(() =>
@@ -123,7 +123,6 @@ export default function TypingTest() {
   const startedRoundRef = useRef<number | null>(null)
   const recordedRoundRef = useRef<number | null>(null)
   const submitInFlightRef = useRef(false)
-  const { refreshPlayerData: refreshData } = { refreshPlayerData }
 
   const newRace = useCallback(() => {
     const nextAverage = getAverageWpm()
