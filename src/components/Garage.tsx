@@ -1,5 +1,6 @@
-import { useMemo, useState } from 'react'
+import { useMemo, useRef, useState } from 'react'
 import { supabase } from '../lib/supabase'
+import { getFunctionErrorMessage } from '../lib/functionError'
 import { useAuth, type PlayerCar } from '../auth/useAuth'
 import { CAR_CATALOG, RARITY_ORDER, type CarInfo } from '../data/carCatalog'
 import './Garage.css'
@@ -54,6 +55,10 @@ export default function Garage() {
   } = useAuth()
   const [equippingId, setEquippingId] = useState<string | null>(null)
   const [equipError, setEquipError] = useState('')
+  const [sellingId, setSellingId] = useState<string | null>(null)
+  const [saleError, setSaleError] = useState('')
+  const [saleNotice, setSaleNotice] = useState('')
+  const saleRequestIds = useRef(new Map<string, string>())
 
   const groups = useMemo(() => {
     if (!playerData) return []
@@ -73,6 +78,8 @@ export default function Garage() {
     if (car.is_equipped || !supabase) return
     setEquippingId(car.id)
     setEquipError('')
+    setSaleError('')
+    setSaleNotice('')
     try {
       const { error } = await supabase.rpc('equip_player_car', { p_car_instance_id: car.id })
       if (error) throw error
@@ -81,6 +88,52 @@ export default function Garage() {
       setEquipError(error instanceof Error ? error.message : 'Could not equip that vehicle.')
     } finally {
       setEquippingId(null)
+    }
+  }
+
+  async function sellDuplicate(car: PlayerCar, carName: string, refund: number) {
+    if (
+      !supabase ||
+      car.acquisition_source !== 'shop' ||
+      car.is_equipped ||
+      (playerData?.cars.filter((owned) => owned.car_id === car.car_id).length ?? 0) < 2 ||
+      sellingId !== null
+    ) return
+
+    const confirmed = window.confirm(
+      `Sell this extra copy of ${carName} for ${formatNumber(refund)} coins? This cannot be undone.`,
+    )
+    if (!confirmed) return
+
+    setSellingId(car.id)
+    setSaleError('')
+    setSaleNotice('')
+    const requestId = saleRequestIds.current.get(car.id) ?? crypto.randomUUID()
+    saleRequestIds.current.set(car.id, requestId)
+
+    try {
+      const { data, error } = await supabase.functions.invoke('crate-admin', {
+        body: {
+          action: 'sell_duplicate',
+          player_car_id: car.id,
+          request_id: requestId,
+        },
+      })
+      if (error) {
+        throw new Error(await getFunctionErrorMessage(error, 'That duplicate could not be sold.'))
+      }
+      if (data?.error) throw new Error(String(data.error))
+      if (typeof data?.refund_coins !== 'number') {
+        throw new Error('The sale response was incomplete. Refresh your Garage before retrying.')
+      }
+
+      saleRequestIds.current.delete(car.id)
+      await refreshPlayerData()
+      setSaleNotice(`Sold the extra ${carName} for +${formatNumber(data.refund_coins)} coins.`)
+    } catch (cause) {
+      setSaleError(cause instanceof Error ? cause.message : 'That duplicate could not be sold.')
+    } finally {
+      setSellingId(null)
     }
   }
 
@@ -143,6 +196,8 @@ export default function Garage() {
           <span>{playerData.cars.length} {playerData.cars.length === 1 ? 'car' : 'cars'} owned</span>
         </div>
         {equipError && <p className="garage-error-message" role="alert">{equipError}</p>}
+        {saleError && <p className="garage-error-message" role="alert">{saleError}</p>}
+        {saleNotice && <p className="garage-sale-notice" role="status">{saleNotice}</p>}
         {groups.map(group => (
           <section className="garage-pack" key={group.name}>
             <div className="garage-pack-heading">
@@ -154,25 +209,39 @@ export default function Garage() {
                 const info = getCarInfo(car)
                 const equipped = car.is_equipped
                 const rarityClass = info.rarity.toLowerCase().replace(/[^a-z0-9]+/g, '-')
+                const duplicateCount = playerData.cars.filter((owned) => owned.car_id === car.car_id).length
+                const canSellDuplicate = car.acquisition_source === 'shop' && !equipped && duplicateCount > 1
+                const duplicateRefund = ({ Common: 5, Uncommon: 10, Rare: 20, Epic: 40, Legendary: 80, Diamond: 160 } as Record<string, number>)[info.rarity] ?? 0
                 return (
-                  <button
-                    type="button"
-                    className={`garage-car-card rarity-${rarityClass}${equipped ? ' equipped' : ''}`}
-                    key={car.id}
-                    onClick={() => { void equipCar(car) }}
-                    disabled={equipped || equippingId !== null}
-                    aria-pressed={equipped}
-                    title={equipped ? 'Currently equipped' : `Equip ${info.name}`}
-                  >
-                    <span className="garage-car-art">
-                      {info.image ? <img src={info.image} alt="" /> : <span className="garage-car-placeholder">◆</span>}
-                    </span>
-                    <span className="garage-car-info">
-                      <strong>{info.name}</strong>
-                      <span className="garage-rarity-label">{info.rarity}</span>
-                      <span className="garage-car-state">{equippingId === car.id ? 'Equipping…' : equipped ? '✓ Equipped' : 'Click to equip'}</span>
-                    </span>
-                  </button>
+                  <div className="garage-car-item" key={car.id}>
+                    <button
+                      type="button"
+                      className={`garage-car-card rarity-${rarityClass}${equipped ? ' equipped' : ''}`}
+                      onClick={() => { void equipCar(car) }}
+                      disabled={equipped || equippingId !== null || sellingId !== null}
+                      aria-pressed={equipped}
+                      title={equipped ? 'Currently equipped' : `Equip ${info.name}`}
+                    >
+                      <span className="garage-car-art">
+                        {info.image ? <img src={info.image} alt="" /> : <span className="garage-car-placeholder">◆</span>}
+                      </span>
+                      <span className="garage-car-info">
+                        <strong>{info.name}</strong>
+                        <span className="garage-rarity-label">{info.rarity}</span>
+                        <span className="garage-car-state">{equippingId === car.id ? 'Equipping…' : equipped ? '✓ Equipped' : 'Click to equip'}</span>
+                      </span>
+                    </button>
+                    {canSellDuplicate && (
+                      <button
+                        type="button"
+                        className="garage-sell-duplicate"
+                        onClick={() => { void sellDuplicate(car, info.name, duplicateRefund) }}
+                        disabled={sellingId !== null || equippingId !== null}
+                      >
+                        {sellingId === car.id ? 'Selling…' : `Sell extra copy · +${formatNumber(duplicateRefund)} coins`}
+                      </button>
+                    )}
+                  </div>
                 )
               })}
             </div>
