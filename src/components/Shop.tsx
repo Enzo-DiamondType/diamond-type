@@ -16,6 +16,7 @@ type ShopItem = {
   pack_id: string
   car_id: string
   price_coins: number
+  sell_value_coins: number
   sort_order: number
   name: string
   rarity: string
@@ -35,8 +36,6 @@ type PurchaseResult = {
   }
 }
 
-const RARITY_ORDER = ['Common', 'Uncommon', 'Rare', 'Epic', 'Legendary', 'Diamond', 'Admin', 'Event-win-only']
-
 function rarityClass(rarity: string) {
   return rarity.toLowerCase().replace(/[^a-z0-9]+/g, '-')
 }
@@ -45,15 +44,17 @@ function formatCoins(value: number) {
   return new Intl.NumberFormat().format(Number(value) || 0)
 }
 
-function rarityRank(rarity: string) {
-  const index = RARITY_ORDER.indexOf(rarity)
-  return index < 0 ? RARITY_ORDER.length : index
+function crateTheme(packId: string) {
+  if (packId === 'street-series') return 'street'
+  if (packId === 'velocity-series') return 'velocity'
+  return 'apex'
 }
 
 export default function Shop({ onOpenGarage }: { onOpenGarage: () => void }) {
   const { playerData, refreshPlayerData } = useAuth()
-  const [pack, setPack] = useState<ShopPack | null>(null)
+  const [packs, setPacks] = useState<ShopPack[]>([])
   const [items, setItems] = useState<ShopItem[]>([])
+  const [selectedPackId, setSelectedPackId] = useState('')
   const [loading, setLoading] = useState(Boolean(supabase))
   const [loadError, setLoadError] = useState(() => supabase ? '' : 'The Shop service is not configured.')
   const [buyingItemId, setBuyingItemId] = useState<string | null>(null)
@@ -70,16 +71,17 @@ export default function Shop({ onOpenGarage }: { onOpenGarage: () => void }) {
         const { data, error } = await supabase.functions.invoke('crate-admin', {
           body: { action: 'get_shop_catalog' },
         })
-        if (error) throw new Error(await getFunctionErrorMessage(error, 'The Test Crate could not be loaded.'))
+        if (error) throw new Error(await getFunctionErrorMessage(error, 'The Shop catalog could not be loaded.'))
         if (data?.error) throw new Error(String(data.error))
         if (!Array.isArray(data?.packs) || !Array.isArray(data?.items)) {
-          throw new Error('The Test Crate returned an incomplete catalog.')
+          throw new Error('The Shop returned an incomplete catalog.')
         }
         if (!active) return
-        setPack(data.packs[0] as ShopPack | undefined ?? null)
+        setPacks(data.packs as ShopPack[])
         setItems(data.items as ShopItem[])
+        setSelectedPackId((current) => current || data.packs[0]?.id || '')
       } catch (cause) {
-        if (active) setLoadError(cause instanceof Error ? cause.message : 'The Test Crate could not be loaded.')
+        if (active) setLoadError(cause instanceof Error ? cause.message : 'The Shop could not be loaded.')
       } finally {
         if (active) setLoading(false)
       }
@@ -88,13 +90,15 @@ export default function Shop({ onOpenGarage }: { onOpenGarage: () => void }) {
     return () => { active = false }
   }, [])
 
-  const sortedItems = useMemo(
-    () => [...items].sort((a, b) => rarityRank(a.rarity) - rarityRank(b.rarity) || a.name.localeCompare(b.name)),
-    [items],
+  const selectedPack = useMemo(
+    () => packs.find((pack) => pack.id === selectedPackId) ?? null,
+    [packs, selectedPackId],
+  )
+  const selectedItems = useMemo(
+    () => items.filter((item) => item.pack_id === selectedPackId).sort((a, b) => a.sort_order - b.sort_order),
+    [items, selectedPackId],
   )
   const balance = Number(playerData?.wallet.coins ?? 0)
-  const lowestPrice = sortedItems.length > 0 ? Math.min(...sortedItems.map((item) => item.price_coins)) : 0
-  const highestPrice = sortedItems.length > 0 ? Math.max(...sortedItems.map((item) => item.price_coins)) : 0
 
   async function buyCar(item: ShopItem) {
     if (!supabase || buyingItemId) return
@@ -136,7 +140,7 @@ export default function Shop({ onOpenGarage }: { onOpenGarage: () => void }) {
       <main className="shop-page">
         <section className="shop-empty-state">
           <p className="shop-eyebrow">DIAMOND TYPE SHOWROOM</p>
-          <h1>The Test Crate is unavailable</h1>
+          <h1>The Shop is unavailable</h1>
           <p>{loadError}</p>
         </section>
       </main>
@@ -144,12 +148,12 @@ export default function Shop({ onOpenGarage }: { onOpenGarage: () => void }) {
   }
 
   return (
-    <main className="shop-page shop-single-crate">
+    <main className="shop-page">
       <header className="shop-header">
         <div>
           <p className="shop-eyebrow">DIAMOND TYPE · VEHICLE SHOWROOM</p>
-          <h1>One crate. Your next ride.</h1>
-          <p>{pack?.description || 'The complete vehicle collection in one place.'}</p>
+          <h1>Find your next ride.</h1>
+          <p>Browse themed crates, choose the exact car you want, and add it to your Garage.</p>
         </div>
         <div className="shop-wallet">
           <span className="shop-wallet-mark">◈</span>
@@ -157,57 +161,70 @@ export default function Shop({ onOpenGarage }: { onOpenGarage: () => void }) {
         </div>
       </header>
 
-      <section className="shop-main-crate">
-        <div className="shop-main-crate-art" aria-hidden="true">
-          <span className="shop-main-crate-aura" />
-          <span className="shop-main-crate-ring ring-a" />
-          <span className="shop-main-crate-ring ring-b" />
-          <div className="shop-main-crate-box">
-            <span className="shop-main-crate-lid" />
-            <span className="shop-main-crate-diamond">◆</span>
-            <span className="shop-main-crate-brand">DIAMOND TYPE</span>
-          </div>
-          <span className="shop-main-crate-spark spark-a">✦</span>
-          <span className="shop-main-crate-spark spark-b">✧</span>
-        </div>
-        <div className="shop-main-crate-copy">
-          <p className="shop-eyebrow">THE COLLECTION</p>
-          <h2>{pack?.name || 'Test Crate'}</h2>
-          <p>All available vehicles are in one crate. Browse the contents, choose the exact car you want, and see its price before confirming.</p>
-          <div className="shop-main-crate-stats">
-            <div><strong>{sortedItems.length}</strong><span>VEHICLES</span></div>
-            <div><strong>{formatCoins(lowestPrice)}–{formatCoins(highestPrice)}</strong><span>COIN RANGE</span></div>
-            <div><strong>100%</strong><span>VISIBLE CONTENTS</span></div>
-          </div>
-          <span className="shop-main-crate-caption">No mystery results · No random drops</span>
-        </div>
-      </section>
-
       <section className="shop-promise">
         <div className="shop-promise-icon">✓</div>
         <div>
-          <strong>Pick the vehicle you want.</strong>
-          <p>Each car has a fixed price. Buying it adds that exact vehicle to your Garage. Vehicle purchases are permanent and cannot be sold back.</p>
+          <strong>Every vehicle is shown before you buy.</strong>
+          <p>These crates are curated collections, not random rolls. You select a specific car and see its full price upfront.</p>
         </div>
         <span className="shop-promise-tag">COINS ONLY</span>
       </section>
 
-      <section className="shop-collection-detail">
-        <div className="shop-detail-heading">
-          <div>
-            <p className="shop-eyebrow">TEST CRATE CONTENTS</p>
-            <h2>Choose your vehicle</h2>
-            <p>Vehicles are organized from common to rarest. Every price is shown up front.</p>
-          </div>
-          <span className="shop-detail-count">{sortedItems.length} available</span>
+      <section className="shop-crate-section">
+        <div className="shop-section-heading">
+          <div><p className="shop-eyebrow">THE COLLECTIONS</p><h2>Choose a crate</h2></div>
+          <span>{packs.length} collections · {items.length} vehicles</span>
         </div>
+        <div className="shop-crate-grid">
+          {packs.map((pack) => {
+            const theme = crateTheme(pack.id)
+            const crateItems = items.filter((item) => item.pack_id === pack.id)
+            const isSelected = selectedPackId === pack.id
+            const lowestPrice = crateItems.length > 0 ? Math.min(...crateItems.map((item) => item.price_coins)) : 0
+            return (
+              <article key={pack.id} className={`shop-crate-card theme-${theme}${isSelected ? ' selected' : ''}`}>
+                <div className="shop-crate-visual" aria-hidden="true">
+                  <span className="shop-crate-glow" />
+                  <div className="shop-crate-box">
+                    <span className="shop-crate-topline" />
+                    <span className="shop-crate-diamond">◆</span>
+                    <span className="shop-crate-label">DT</span>
+                  </div>
+                  <span className="shop-crate-orbit orbit-one" />
+                  <span className="shop-crate-orbit orbit-two" />
+                </div>
+                <div className="shop-crate-copy">
+                  <span className="shop-crate-kicker">{crateItems.length} VEHICLES · CURATED</span>
+                  <h3>{pack.name}</h3>
+                  <p>{pack.description}</p>
+                  <div className="shop-crate-footer">
+                    <span>From <strong>{formatCoins(lowestPrice)}</strong> coins</span>
+                    <button type="button" className={isSelected ? 'active' : ''} onClick={() => setSelectedPackId(pack.id)}>
+                      {isSelected ? 'Selected' : 'View collection'}
+                    </button>
+                  </div>
+                </div>
+              </article>
+            )
+          })}
+        </div>
+      </section>
 
-        {purchaseError && <p className="shop-error" role="alert">{purchaseError}</p>}
-        {sortedItems.length === 0 ? (
-          <p className="shop-empty-collection">The crate is empty right now. Check back later.</p>
-        ) : (
+      {selectedPack && (
+        <section className="shop-collection-detail">
+          <div className="shop-detail-heading">
+            <div>
+              <p className="shop-eyebrow">CRATE CONTENTS</p>
+              <h2>{selectedPack.name}</h2>
+              <p>{selectedPack.description}</p>
+            </div>
+            <span className="shop-detail-count">{selectedItems.length} guaranteed choices</span>
+          </div>
+
+          {purchaseError && <p className="shop-error" role="alert">{purchaseError}</p>}
+
           <div className="shop-vehicle-grid">
-            {sortedItems.map((item) => {
+            {selectedItems.map((item) => {
               const ownedCount = playerData?.cars.filter((car) => car.car_id === item.car_id).length ?? 0
               const shortBy = Math.max(0, item.price_coins - balance)
               return (
@@ -229,6 +246,7 @@ export default function Shop({ onOpenGarage }: { onOpenGarage: () => void }) {
                     <div className="shop-vehicle-meta">
                       <span className="shop-price">{formatCoins(item.price_coins)} <small>COINS</small></span>
                       {ownedCount > 0 && <span className="shop-owned">OWNED ×{ownedCount}</span>}
+                      <span className="shop-resale">DUPLICATE SELL-BACK +{formatCoins(item.sell_value_coins)} COINS</span>
                     </div>
                     <button
                       type="button"
@@ -242,16 +260,16 @@ export default function Shop({ onOpenGarage }: { onOpenGarage: () => void }) {
                           ? `Need ${formatCoins(shortBy)} more coins`
                           : ownedCount > 0
                             ? `Buy another · ${formatCoins(item.price_coins)}`
-                            : `Buy this vehicle · ${formatCoins(item.price_coins)}`}
+                            : `Add to Garage · ${formatCoins(item.price_coins)}`}
                     </button>
                   </div>
                 </article>
               )
             })}
           </div>
-        )}
-        <p className="shop-detail-footnote">Vehicle purchases are permanent. Cars cannot be sold, traded, or converted back into coins.</p>
-      </section>
+          <p className="shop-detail-footnote">You can own more than one copy. Extra Shop copies can be sold from your Garage for a 20% coin refund. Test Pack grants are not sellable.</p>
+        </section>
+      )}
 
       <section className="shop-bottom-note">
         <span className="shop-bottom-note-icon">◆</span>
@@ -262,7 +280,7 @@ export default function Shop({ onOpenGarage }: { onOpenGarage: () => void }) {
         <div className="shop-reveal-backdrop" role="presentation" onMouseDown={(event) => { if (event.target === event.currentTarget) setPurchaseResult(null) }}>
           <section className={`shop-reveal rarity-${rarityClass(purchaseResult.car.rarity)}`} role="dialog" aria-modal="true" aria-labelledby="shop-reveal-title">
             <button type="button" className="shop-reveal-close" onClick={() => setPurchaseResult(null)} aria-label="Close purchase result">×</button>
-            <p className="shop-eyebrow">VEHICLE UNLOCKED</p>
+            <p className="shop-eyebrow">VEHICLE UNLOCKED · {selectedPack?.name || 'COLLECTION'}</p>
             <div className="shop-reveal-opening-scene">
               <span className="shop-reveal-crate-lid" />
               <span className="shop-reveal-crate-gem">◆</span>

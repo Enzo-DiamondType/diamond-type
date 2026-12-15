@@ -86,7 +86,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
 
       const baseCars = carsResult.data as PlayerCar[]
       const hasCatalogCars = baseCars.some((car) => car.acquisition_source === 'test_pack' || car.acquisition_source === 'shop')
-      let testMetadata = new Map<string, { name: string; rarity: string; image_url: string }>()
+      let testMetadata = new Map<string, { name: string; rarity: string; image_url: string; pack_name: string | null; sell_value_coins: number | null }>()
 
       if (hasCatalogCars) {
         try {
@@ -95,9 +95,15 @@ export function AuthProvider({ children }: { children: ReactNode }) {
           })
           if (!metadataError && Array.isArray(metadata?.items)) {
             testMetadata = new Map(
-              metadata.items.map((item: { car_id: string; name: string; rarity: string; image_url: string }) => [
-                item.car_id,
-                { name: item.name, rarity: item.rarity, image_url: item.image_url },
+              metadata.items.map((item: { player_car_id: string; name: string; rarity: string; image_url: string; pack_name: string | null; sell_value_coins: number | null }) => [
+                item.player_car_id,
+                {
+                  name: item.name,
+                  rarity: item.rarity,
+                  image_url: item.image_url,
+                  pack_name: item.pack_name,
+                  sell_value_coins: item.sell_value_coins,
+                },
               ]),
             )
           }
@@ -109,13 +115,15 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       if (dataRequestId.current !== requestId) return
 
       const cars = baseCars.map((car) => {
-        const metadata = testMetadata.get(car.car_id)
+        const metadata = testMetadata.get(car.id)
         if (!metadata) return car
         return {
           ...car,
           catalog_name: metadata.name,
           catalog_rarity: metadata.rarity,
           catalog_image_url: metadata.image_url,
+          catalog_pack_name: metadata.pack_name ?? undefined,
+          catalog_sell_value_coins: metadata.sell_value_coins ?? undefined,
         }
       })
 

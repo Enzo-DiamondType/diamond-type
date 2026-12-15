@@ -123,3 +123,5 @@
 @keyframes shop-diamond-sparkles{0%,55%{opacity:0;transform:scale(.5) rotate(-12deg)}76%{opacity:1;transform:scale(1.25) rotate(8deg)}100%{opacity:0;transform:scale(1.6) rotate(15deg)}}
 @media(max-width:750px){.shop-main-crate{grid-template-columns:1fr;padding:1rem}.shop-main-crate-art{min-height:205px}.shop-main-crate-stats{gap:1rem}}
 @media(prefers-reduced-motion:reduce){.shop-main-crate-box,.shop-main-crate-aura,.shop-main-crate-ring,.shop-main-crate-spark,.shop-reveal-opening-scene *,.shop-reveal-opening-scene:before,.shop-reveal-opening-scene:after{animation:none!important;transition:none!important}.shop-reveal-opening-scene>img{opacity:1}}
+
+.shop-resale{color:#8dd6a9;font-size:.58rem;font-weight:750;letter-spacing:.025em}

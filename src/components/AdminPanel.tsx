@@ -34,6 +34,8 @@ type ShopSetting = {
   price_coins: number
   is_enabled: boolean
   sort_order: number
+  pack_name?: string
+  sell_value_coins: number
 }
 
 type ShopDraft = { price_coins: number; is_enabled: boolean }
@@ -140,7 +142,7 @@ export default function AdminPanel({ onOpenGarage }: { onOpenGarage: () => void 
     const draft = shopDrafts[item.id]
     if (!draft || shopSavingId) return
     if (!Number.isSafeInteger(draft.price_coins) || draft.price_coins < 1 || draft.price_coins > 10000) {
-      setGrantError('Test Crate prices must be whole coin amounts from 1 to 10,000.')
+      setGrantError('Shop listing prices must be whole coin amounts from 1 to 10,000.')
       return
     }
 
@@ -158,7 +160,7 @@ export default function AdminPanel({ onOpenGarage }: { onOpenGarage: () => void 
         ...current,
         [item.id]: { price_coins: data.item.price_coins, is_enabled: data.item.is_enabled },
       }))
-      setStatusMessage(`${cars.find((car) => car.car_id === item.car_id)?.name ?? item.car_id} Test Crate settings saved.`)
+      setStatusMessage(`${cars.find((car) => car.car_id === item.car_id)?.name ?? item.car_id} Shop listing settings saved.`)
     } catch (cause) {
       setGrantError(cause instanceof Error ? cause.message : 'Could not save Test Crate settings.')
     } finally {
@@ -278,7 +280,7 @@ export default function AdminPanel({ onOpenGarage }: { onOpenGarage: () => void 
 
           <div className="admin-info-grid">
             <div className="admin-info-card"><span>Admin test pack</span><strong>{pack.is_enabled ? 'Enabled' : 'Disabled'}</strong></div>
-            <div className="admin-info-card"><span>Test Crate cars</span><strong>{shopItems.filter((item) => item.is_enabled).length}</strong></div>
+            <div className="admin-info-card"><span>Public Shop listings</span><strong>{shopItems.filter((item) => item.is_enabled).length}</strong></div>
             <div className="admin-info-card"><span>Admin grants</span><strong>FREE</strong></div>
           </div>
 
@@ -286,8 +288,8 @@ export default function AdminPanel({ onOpenGarage }: { onOpenGarage: () => void 
             <div className="admin-shop-settings-head">
               <div>
                 <p className="admin-eyebrow">PUBLIC SHOP CONTENTS</p>
-                <h3>One Test Crate</h3>
-                <p>Choose which vehicles appear in the single public crate and set each fixed, visible coin price. Disabled vehicles stay out of the Shop.</p>
+                <h3>Three public collections</h3>
+                <p>Manage the Street Series, Velocity Series, and Apex Series. Each listing keeps its own fixed price and resale value.</p>
               </div>
               <span className="admin-chip">{shopItems.filter((item) => item.is_enabled).length} ON DISPLAY</span>
             </div>
@@ -299,7 +301,7 @@ export default function AdminPanel({ onOpenGarage }: { onOpenGarage: () => void 
                   <article className="admin-shop-setting-row" key={item.id}>
                     <div className="admin-shop-setting-car">
                       <img src={car?.image_url} alt="" />
-                      <div><strong>{car?.name ?? item.car_id}</strong><small>{car?.rarity ?? 'Vehicle'} · {item.car_id}</small></div>
+                      <div><strong>{car?.name ?? item.car_id}</strong><small>{item.pack_name ?? item.pack_id} · {car?.rarity ?? 'Vehicle'} · {item.car_id} · resale +{item.sell_value_coins} coins</small></div>
                     </div>
                     <label className="admin-shop-toggle">
                       <input
