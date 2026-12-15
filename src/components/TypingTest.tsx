@@ -10,6 +10,7 @@ import {
 import { choosePassage, type Passage } from '../engine/passages'
 import { supabase } from '../lib/supabase'
 import { useAuth } from '../auth/useAuth'
+import { CAR_CATALOG } from '../data/carCatalog'
 import RaceResults, { type ResultRow } from './RaceResults'
 import RaceDashboard from './RaceDashboard'
 import DisqualifiedNotice from './DisqualifiedNotice'
@@ -35,6 +36,7 @@ type Racer = {
   progress: number
   isYou: boolean
   filter?: string
+  carSrc?: string
 }
 
 type SaveStatus = 'idle' | 'saving' | 'saved' | 'failed'
@@ -86,7 +88,7 @@ function Lane({ racer }: { racer: Racer }) {
         <div className="finish-line" />
         <img
           className="car"
-          src={CAR_SRC}
+          src={racer.carSrc || CAR_SRC}
           alt=""
           draggable={false}
           style={{
@@ -102,6 +104,11 @@ function Lane({ racer }: { racer: Racer }) {
 
 export default function TypingTest() {
   const { refreshPlayerData: refreshData, playerData } = useAuth()
+  const equippedCar = playerData?.cars.find((car) => car.is_equipped)
+  const equippedCarSrc =
+    equippedCar?.catalog_image_url ||
+    CAR_CATALOG[equippedCar?.car_id ?? '']?.image ||
+    CAR_SRC
   const [averageWpm, setAverageWpm] = useState(() => Number(playerData?.stats.average_wpm ?? 45))
   const [matchmakingWpm, setMatchmakingWpm] = useState(() => Number(playerData?.stats.average_wpm ?? 45))
   const [speedZone, setSpeedZone] = useState<string | null>(null)
@@ -349,7 +356,7 @@ export default function TypingTest() {
       : '-'
 
   const racers: Racer[] = [
-    { name: 'You', progress: stats.progress, isYou: true },
+    { name: 'You', progress: stats.progress, isYou: true, carSrc: equippedCarSrc },
     ...bots.map((bot) => ({
       name: bot.name,
       progress: botProgress(bot, elapsed),
@@ -370,6 +377,7 @@ export default function TypingTest() {
             accuracy: savedAccuracy ?? stats.accuracy,
             timeMs: playerFinishMs,
             errors,
+            carSrc: equippedCarSrc,
           },
           ...bots.map((bot) => ({
             name: bot.name,
@@ -458,7 +466,7 @@ export default function TypingTest() {
           <div className="results-overlay">
             <RaceResults
               rows={rows}
-              carSrc={CAR_SRC}
+              carSrc={equippedCarSrc}
               coinsEarned={coinsEarned}
               saveStatus={saveStatus}
               saveError={saveError}
