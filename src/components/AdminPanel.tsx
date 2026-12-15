@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from 'react'
+import { useCallback, useEffect, useMemo, useState } from 'react'
 import { supabase } from '../lib/supabase'
 import { getFunctionErrorMessage } from '../lib/functionError'
 import { useAuth } from '../auth/useAuth'
@@ -66,7 +66,7 @@ export default function AdminPanel({ onOpenGarage }: { onOpenGarage: () => void 
 
   const enabledCars = useMemo(() => cars.filter((car) => car.is_enabled), [cars])
 
-  async function loadCatalog() {
+  const loadCatalog = useCallback(async () => {
     setLoading(true)
     setLoadError('')
     try {
@@ -78,11 +78,11 @@ export default function AdminPanel({ onOpenGarage }: { onOpenGarage: () => void 
     } finally {
       setLoading(false)
     }
-  }
+  }, [])
 
   useEffect(() => {
     void loadCatalog()
-  }, [])
+  }, [loadCatalog])
 
   async function grantCar(car: TestCar) {
     setGrantingId(car.car_id)
@@ -201,7 +201,7 @@ export default function AdminPanel({ onOpenGarage }: { onOpenGarage: () => void 
             {enabledCars.map((car) => (
               <article className={`admin-car-card rarity-${rarityClass(car.rarity)}`} key={car.car_id}>
                 <div className="admin-car-art">
-                  <img src={car.image_url} alt={car.name} loading="lazy" decoding="async" onError={(event) => { event.currentTarget.style.opacity = '0' }} />
+                  <img src={car.image_url} alt={car.name} loading="lazy" decoding="async" onError={(event) => { event.currentTarget.style.display = 'none'; event.currentTarget.parentElement?.classList.add('image-failed') }} />
                 </div>
                 <div className="admin-car-body">
                   <div className="admin-car-title-row">
