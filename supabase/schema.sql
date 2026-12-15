@@ -416,3 +416,112 @@ create policy "Deny direct client access to reward settings"
 drop policy if exists "Deny direct client access to coin transactions" on public.player_coin_transactions;
 create policy "Deny direct client access to coin transactions"
   on public.player_coin_transactions for all to anon, authenticated using (false) with check (false);
+
+
+-- Current admin-only Test Pack schema and deterministic test grants.
+
+-- Admin-only Test Pack catalog. Player clients cannot read or modify these tables.
+create table if not exists public.admin_users (
+  user_id uuid primary key references auth.users(id) on delete cascade,
+  role text not null default 'admin' check (role in ('admin')),
+  created_at timestamptz not null default now()
+);
+
+create table if not exists public.crate_packs (
+  id text primary key,
+  name text not null,
+  description text not null default '',
+  is_enabled boolean not null default true,
+  admin_only boolean not null default true,
+  test_only boolean not null default true,
+  price_coins integer not null default 0 check (price_coins = 0),
+  updated_at timestamptz not null default now()
+);
+
+create table if not exists public.crate_items (
+  car_id text primary key,
+  pack_id text not null references public.crate_packs(id) on delete cascade,
+  name text not null,
+  rarity text not null check (rarity in ('Common','Uncommon','Rare','Epic','Legendary','Diamond','Admin','Event-win-only')),
+  image_url text not null,
+  is_enabled boolean not null default true,
+  sort_order integer not null default 0,
+  created_at timestamptz not null default now()
+);
+create index if not exists crate_items_pack_rarity_idx on public.crate_items(pack_id,rarity,sort_order);
+
+create table if not exists public.crate_test_grants (
+  id uuid primary key default gen_random_uuid(),
+  user_id uuid not null references auth.users(id) on delete cascade,
+  request_id uuid not null,
+  pack_id text not null references public.crate_packs(id),
+  car_id text not null references public.crate_items(car_id),
+  player_car_id uuid not null references public.player_cars(id) on delete cascade,
+  created_at timestamptz not null default now(),
+  unique(user_id,request_id)
+);
+create index if not exists crate_test_grants_user_created_idx on public.crate_test_grants(user_id,created_at desc);
+
+alter table public.admin_users enable row level security;
+alter table public.crate_packs enable row level security;
+alter table public.crate_items enable row level security;
+alter table public.crate_test_grants enable row level security;
+revoke all on public.admin_users,public.crate_packs,public.crate_items,public.crate_test_grants from anon,authenticated;
+grant all on public.admin_users,public.crate_packs,public.crate_items,public.crate_test_grants to service_role;
+
+drop policy if exists "Deny client access to admin users" on public.admin_users;
+create policy "Deny client access to admin users" on public.admin_users for all to anon,authenticated using(false) with check(false);
+drop policy if exists "Deny client access to crate packs" on public.crate_packs;
+create policy "Deny client access to crate packs" on public.crate_packs for all to anon,authenticated using(false) with check(false);
+drop policy if exists "Deny client access to crate items" on public.crate_items;
+create policy "Deny client access to crate items" on public.crate_items for all to anon,authenticated using(false) with check(false);
+drop policy if exists "Deny client access to crate test grants" on public.crate_test_grants;
+create policy "Deny client access to crate test grants" on public.crate_test_grants for all to anon,authenticated using(false) with check(false);
+
+insert into public.admin_users(user_id,role)
+select id,'admin' from public.profiles where username='enzo'
+on conflict(user_id) do nothing;
+
+insert into public.crate_packs(id,name,description,is_enabled,admin_only,test_only,price_coins)
+values('test-pack','Test Pack','Admin-only vehicle catalog for free, deterministic prototype grants.',true,true,true,0)
+on conflict(id) do nothing;
+
+insert into public.crate_items(car_id,pack_id,name,rarity,image_url,sort_order)
+values
+('test_reverse_runner','test-pack','Rightlane','Common','https://media.base44.com/images/public/6987bf37a24a978f52d7be71/e7c548d59_Firefly_Gemini_Flash_flip_the_car_to_be_facing_right_670353-removebg-preview.png',1),
+('test_red_enzo','test-pack','Red Enzo','Uncommon','https://media.base44.com/images/public/6987bf37a24a978f52d7be71/dfe4ea3f5_Firefly_Gemini_Flash_make_another_pixel_vehicle_that_looks_like_this_but_make_it_a_red_ferrari_enzo_405976-removebg-preview.png',2),
+('test_yellow_w1','test-pack','Solar W1','Rare','https://media.base44.com/images/public/6987bf37a24a978f52d7be71/05e2c8ef2_Firefly_Gemini_Flash_make_this_car_yellow_instead_and_make_it_a_mclaren_w1_instead_of_a_p1__405976-removebg-preview.png',3),
+('test_aqua_gt','test-pack','Aurora GT','Epic','https://media.base44.com/images/public/6987bf37a24a978f52d7be71/1ecf988e6_Firefly_Gemini_Flash_instead_of_a_pixelated_ferrari_enzo_make_it_a_pixilated_dark_blue_to_green_gradient_f_405976__1_-removebg-preview.png',4),
+('test_bugatti_chiron','test-pack','Bugatti Chiron','Legendary','https://media.base44.com/images/public/6987bf37a24a978f52d7be71/f5c978955_Firefly_Gemini_Flash_instead_of_a_ferrari_make_it_a_pixlated_bugatti_chiron_149745-removebg-preview.png',5),
+('test_golden_laferrari','test-pack','Golden LaFerrari','Diamond','https://media.base44.com/images/public/6987bf37a24a978f52d7be71/0128668ab_Firefly_Gemini_Flash_instead_of_a_ferrari_make_it_a_pixlated_glowing_Golden_ferrari_laferrari_that_is_shin_149745-removebg-preview.png',6)
+on conflict(car_id) do update set pack_id=excluded.pack_id,name=excluded.name,rarity=excluded.rarity,image_url=excluded.image_url,sort_order=excluded.sort_order;
+
+create or replace function public.grant_admin_test_car(p_user_id uuid,p_car_id text,p_request_id uuid)
+returns jsonb language plpgsql security invoker set search_path=''
+as $$
+declare
+  v_existing public.crate_test_grants%rowtype;
+  v_car public.crate_items%rowtype;
+  v_pack public.crate_packs%rowtype;
+  v_player_car_id uuid;
+  v_grant_id uuid;
+begin
+  if p_user_id is null or p_request_id is null then raise exception 'A signed-in admin and request ID are required.'; end if;
+  if not exists(select 1 from public.admin_users where user_id=p_user_id and role='admin') then raise exception 'Administrator access is required.'; end if;
+  perform pg_advisory_xact_lock(hashtextextended(p_user_id::text||':'||p_request_id::text,0));
+  select * into v_existing from public.crate_test_grants where user_id=p_user_id and request_id=p_request_id;
+  if found then
+    select * into v_car from public.crate_items where car_id=v_existing.car_id;
+    return jsonb_build_object('grant_id',v_existing.id,'player_car_id',v_existing.player_car_id,'car',jsonb_build_object('car_id',v_car.car_id,'name',v_car.name,'rarity',v_car.rarity,'image_url',v_car.image_url),'already_processed',true);
+  end if;
+  select * into v_pack from public.crate_packs where id='test-pack' and is_enabled=true and admin_only=true and test_only=true;
+  if not found then raise exception 'The Test Pack is not available.'; end if;
+  select * into v_car from public.crate_items where car_id=p_car_id and pack_id=v_pack.id and is_enabled=true;
+  if not found then raise exception 'That vehicle is not available in the Test Pack.'; end if;
+  insert into public.player_cars(user_id,car_id,acquisition_source,is_equipped) values(p_user_id,v_car.car_id,'test_pack',false) returning id into v_player_car_id;
+  insert into public.crate_test_grants(user_id,request_id,pack_id,car_id,player_car_id) values(p_user_id,p_request_id,v_pack.id,v_car.car_id,v_player_car_id) returning id into v_grant_id;
+  return jsonb_build_object('grant_id',v_grant_id,'player_car_id',v_player_car_id,'car',jsonb_build_object('car_id',v_car.car_id,'name',v_car.name,'rarity',v_car.rarity,'image_url',v_car.image_url),'already_processed',false);
+end;
+$$;
+revoke all on function public.grant_admin_test_car(uuid,text,uuid) from public,anon,authenticated;
+grant execute on function public.grant_admin_test_car(uuid,text,uuid) to service_role;
