@@ -226,7 +226,7 @@ Deno.serve(async (req: Request) => {
     const playerCarId = typeof body.player_car_id === "string" ? body.player_car_id : "";
     const requestId = typeof body.request_id === "string" ? body.request_id : "";
     if (!/^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(playerCarId) ||
-        !/^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f3}--[0-9a-f]{12}$/i.test(requestId)) {
+        !/^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(requestId)) {
       return json({ error: "Invalid duplicate sale request." }, 400);
     }
 
