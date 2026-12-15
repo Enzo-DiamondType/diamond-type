@@ -53,8 +53,11 @@ Deno.serve(async (req: Request) => {
   });
 
   if (body.mode === "leaderboard") {
-    const sort = (typeof body.sort === "string" ? body.sort : "races") as SortMode;
-    if (!(sort in SORT_COLUMNS)) return json({ error: "That leaderboard category is not available." }, 400);
+    const requestedSort = typeof body.sort === "string" ? body.sort : "races";
+    if (requestedSort !== "races" && requestedSort !== "average" && requestedSort !== "best") {
+      return json({ error: "That leaderboard category is not available." }, 400);
+    }
+    const sort: SortMode = requestedSort;
 
     const sortColumn = SORT_COLUMNS[sort];
     const { data: stats, error: statsError } = await admin
