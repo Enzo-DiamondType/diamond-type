@@ -86,3 +86,8 @@
 .rarity-pill.rarity-admin{--rarity-color:#ff9d9d;--rarity-border:#ff6b6bbb;--rarity-tint:#ff6b6b1c}
 .rarity-pill.rarity-event-win-only{--rarity-color:#ffc0e4;--rarity-border:#f08cca99;--rarity-tint:#f08cca1c}
 .admin-car-art.image-failed:after,.admin-reveal-art.image-failed:after{content:'◆';color:var(--rarity-color,#4cc9f0);font-size:3rem;text-shadow:0 0 24px var(--rarity-glow,#4cc9f033)}
+
+.admin-image-url-field{grid-column:1/-1}
+.admin-image-preview{display:grid;place-items:center;min-height:120px;padding:.7rem;border:1px dashed var(--border);border-radius:10px;background:#0b122055;color:var(--muted);font-size:.7rem}
+.admin-image-preview img{display:block;max-width:100%;max-height:150px;object-fit:contain;filter:drop-shadow(0 8px 12px #0008)}
+@media(max-width:560px){.admin-form-grid{grid-template-columns:1fr}.admin-image-url-field{grid-column:auto}}
