@@ -211,7 +211,7 @@ export default function Garage() {
                 const rarityClass = info.rarity.toLowerCase().replace(/[^a-z0-9]+/g, '-')
                 const duplicateCount = playerData.cars.filter((owned) => owned.car_id === car.car_id).length
                 const canSellDuplicate = car.acquisition_source === 'shop' && !equipped && duplicateCount > 1
-                const duplicateRefund = ({ Common: 5, Uncommon: 10, Rare: 20, Epic: 40, Legendary: 80, Diamond: 160 } as Record<string, number>)[info.rarity] ?? 0
+                const duplicateRefund = Number(car.catalog_sell_value_coins ?? 0)
                 return (
                   <div className="garage-car-item" key={car.id}>
                     <button
