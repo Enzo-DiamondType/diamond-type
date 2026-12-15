@@ -1,6 +1,5 @@
-import { useEffect, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { supabase } from '../lib/supabase'
-import { useAuth } from '../auth/useAuth'
 import './Leaderboards.css'
 
 type SortMode = 'races' | 'average' | 'best'
@@ -52,7 +51,8 @@ export default function Leaderboards() {
   const [profile, setProfile] = useState<PublicProfile | null>(null)
   const [profileLoading, setProfileLoading] = useState(false)
   const [profileError, setProfileError] = useState('')
-  const { username } = useAuth()
+  const [refreshCounter, setRefreshCounter] = useState(0)
+  const profileRequestId = useRef(0)
 
   useEffect(() => {
     let cancelled = false
@@ -82,7 +82,7 @@ export default function Leaderboards() {
 
     void loadLeaderboard()
     return () => { cancelled = true }
-  }, [sort])
+  }, [sort, refreshCounter])
 
   useEffect(() => {
     if (!selectedHandle) return
@@ -93,7 +93,15 @@ export default function Leaderboards() {
     return () => window.removeEventListener('keydown', onKeyDown)
   }, [selectedHandle])
 
+  function closeProfile() {
+    profileRequestId.current += 1
+    setSelectedHandle(null)
+    setProfileLoading(false)
+  }
+
   async function openProfile(handle: string) {
+    const requestId = profileRequestId.current + 1
+    profileRequestId.current = requestId
     setSelectedHandle(handle)
     setProfile(null)
     setProfileError('')
@@ -105,17 +113,23 @@ export default function Leaderboards() {
       return
     }
 
-    const { data, error: invokeError } = await supabase.functions.invoke('player-directory', {
-      body: { mode: 'profile', username: handle },
-    })
-
-    if (selectedHandle !== handle) return
-    if (invokeError || !data?.profile) {
-      setProfileError(data?.error || invokeError?.message || 'Could not load this player profile.')
-    } else {
-      setProfile(data.profile as PublicProfile)
+    try {
+      const { data, error: invokeError } = await supabase.functions.invoke('player-directory', {
+        body: { mode: 'profile', username: handle },
+      })
+      if (profileRequestId.current !== requestId) return
+      if (invokeError || !data?.profile) {
+        setProfileError(data?.error || invokeError?.message || 'Could not load this player profile.')
+      } else {
+        setProfile(data.profile as PublicProfile)
+      }
+    } catch (cause) {
+      if (profileRequestId.current === requestId) {
+        setProfileError(cause instanceof Error ? cause.message : 'Could not load this player profile.')
+      }
+    } finally {
+      if (profileRequestId.current === requestId) setProfileLoading(false)
     }
-    setProfileLoading(false)
   }
 
   return (
@@ -168,7 +182,7 @@ export default function Leaderboards() {
           ) : error ? (
             <div className="leaderboard-message error" role="alert">
               <p>{error}</p>
-              <button type="button" onClick={() => setSort((value) => value)}>Try again</button>
+              <button type="button" onClick={() => setRefreshCounter((value) => value + 1)}>Try again</button>
             </div>
           ) : players.length === 0 ? (
             <p className="leaderboard-message">No completed races are on the leaderboard yet. Finish a race to get started!</p>
@@ -203,10 +217,10 @@ export default function Leaderboards() {
         <div
           className="player-profile-backdrop"
           role="presentation"
-          onMouseDown={(event) => { if (event.target === event.currentTarget) setSelectedHandle(null) }}
+          onMouseDown={(event) => { if (event.target === event.currentTarget) closeProfile() }}
         >
           <section className="player-profile-modal" role="dialog" aria-modal="true" aria-labelledby="player-profile-title">
-            <button type="button" className="player-profile-close" onClick={() => setSelectedHandle(null)} aria-label="Close player profile">×</button>
+            <button type="button" className="player-profile-close" onClick={closeProfile} aria-label="Close player profile">×</button>
             {profileLoading ? (
               <p className="leaderboard-message">Loading player profile…</p>
             ) : profileError ? (
