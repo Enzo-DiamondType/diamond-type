@@ -86,7 +86,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
 
       const baseCars = carsResult.data as PlayerCar[]
       const hasCatalogCars = baseCars.some((car) => car.acquisition_source === 'test_pack' || car.acquisition_source === 'shop')
-      let testMetadata = new Map<string, { name: string; rarity: string; image_url: string; sell_value_coins: number | null }>()
+      let testMetadata = new Map<string, { name: string; rarity: string; image_url: string }>()
 
       if (hasCatalogCars) {
         try {
@@ -95,9 +95,9 @@ export function AuthProvider({ children }: { children: ReactNode }) {
           })
           if (!metadataError && Array.isArray(metadata?.items)) {
             testMetadata = new Map(
-              metadata.items.map((item: { car_id: string; name: string; rarity: string; image_url: string; sell_value_coins: number | null }) => [
+              metadata.items.map((item: { car_id: string; name: string; rarity: string; image_url: string }) => [
                 item.car_id,
-                { name: item.name, rarity: item.rarity, image_url: item.image_url, sell_value_coins: item.sell_value_coins },
+                { name: item.name, rarity: item.rarity, image_url: item.image_url },
               ]),
             )
           }
@@ -116,7 +116,6 @@ export function AuthProvider({ children }: { children: ReactNode }) {
           catalog_name: metadata.name,
           catalog_rarity: metadata.rarity,
           catalog_image_url: metadata.image_url,
-          catalog_sell_value_coins: metadata.sell_value_coins ?? undefined,
         }
       })
 
