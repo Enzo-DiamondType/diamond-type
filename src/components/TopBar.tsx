@@ -2,15 +2,16 @@ import { useState } from 'react'
 import { useAuth } from '../auth/useAuth'
 import './TopBar.css'
 
-type AppPage = 'garage' | 'race' | 'leaderboards'
+type AppPage = 'garage' | 'race' | 'leaderboards' | 'admin'
 
 type Props = {
   activePage: AppPage
   onNavigate: (page: AppPage) => void
+  isAdmin: boolean
   onSettingsClick: () => void
 }
 
-export default function TopBar({ activePage, onNavigate, onSettingsClick }: Props) {
+export default function TopBar({ activePage, onNavigate, onSettingsClick, isAdmin }: Props) {
   const { username, displayName, signOut } = useAuth()
   const [menuOpen, setMenuOpen] = useState(false)
   const [error, setError] = useState('')
@@ -62,6 +63,16 @@ export default function TopBar({ activePage, onNavigate, onSettingsClick }: Prop
           >
             Leaderboards
           </button>
+          {isAdmin && (
+            <button
+              type="button"
+              className={activePage === 'admin' ? 'nav-btn active admin-nav-btn' : 'nav-btn admin-nav-btn'}
+              aria-current={activePage === 'admin' ? 'page' : undefined}
+              onClick={() => onNavigate('admin')}
+            >
+              Admin
+            </button>
+          )}
         </nav>
 
         <div className="topbar-actions">
