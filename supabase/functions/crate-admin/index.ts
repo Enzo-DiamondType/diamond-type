@@ -68,6 +68,34 @@ Deno.serve(async (req: Request) => {
     return json({ is_admin: Boolean(adminRecord) });
   }
 
+  if (body.action === "get_owned_car_details") {
+    const { data: ownedCars, error: ownedError } = await admin
+      .from("player_cars")
+      .select("car_id")
+      .eq("user_id", authData.user.id)
+      .eq("acquisition_source", "test_pack");
+
+    if (ownedError) {
+      console.error("Owned test car lookup failed:", ownedError.message);
+      return json({ error: "Your Test Pack vehicle details could not be loaded." }, 500);
+    }
+
+    const ownedIds = (ownedCars ?? []).map((car) => car.car_id);
+    if (ownedIds.length === 0) return json({ items: [] });
+
+    const { data: items, error: itemsError } = await admin
+      .from("crate_items")
+      .select("car_id, name, rarity, image_url")
+      .in("car_id", ownedIds);
+
+    if (itemsError) {
+      console.error("Owned test car metadata lookup failed:", itemsError.message);
+      return json({ error: "Your Test Pack vehicle details could not be loaded." }, 500);
+    }
+
+    return json({ items: items ?? [] });
+  }
+
   if (!adminRecord) return json({ error: "Administrator access is required." }, 403);
 
   if (body.action === "get_config") {
