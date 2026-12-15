@@ -66,18 +66,26 @@ export default function Leaderboards() {
         return
       }
 
-      const { data, error: invokeError } = await supabase.functions.invoke('player-directory', {
-        body: { mode: 'leaderboard', sort },
-      })
-      if (cancelled) return
+      try {
+        const { data, error: invokeError } = await supabase.functions.invoke('player-directory', {
+          body: { mode: 'leaderboard', sort },
+        })
+        if (cancelled) return
 
-      if (invokeError || !Array.isArray(data?.players)) {
-        setError(data?.error || invokeError?.message || 'Could not load the leaderboard.')
-        setPlayers([])
-      } else {
-        setPlayers(data.players as LeaderboardPlayer[])
+        if (invokeError || !Array.isArray(data?.players)) {
+          setError(data?.error || invokeError?.message || 'Could not load the leaderboard.')
+          setPlayers([])
+        } else {
+          setPlayers(data.players as LeaderboardPlayer[])
+        }
+      } catch (cause) {
+        if (!cancelled) {
+          setError(cause instanceof Error ? cause.message : 'Could not load the leaderboard.')
+          setPlayers([])
+        }
+      } finally {
+        if (!cancelled) setLoading(false)
       }
-      setLoading(false)
     }
 
     void loadLeaderboard()
@@ -87,7 +95,7 @@ export default function Leaderboards() {
   useEffect(() => {
     if (!selectedHandle) return
     function onKeyDown(event: KeyboardEvent) {
-      if (event.key === 'Escape') setSelectedHandle(null)
+      if (event.key === 'Escape') closeProfile()
     }
     window.addEventListener('keydown', onKeyDown)
     return () => window.removeEventListener('keydown', onKeyDown)
@@ -219,7 +227,7 @@ export default function Leaderboards() {
           role="presentation"
           onMouseDown={(event) => { if (event.target === event.currentTarget) closeProfile() }}
         >
-          <section className="player-profile-modal" role="dialog" aria-modal="true" aria-labelledby="player-profile-title">
+          <section className="player-profile-modal" role="dialog" aria-modal="true" aria-label="Public player profile">
             <button type="button" className="player-profile-close" onClick={closeProfile} aria-label="Close player profile">×</button>
             {profileLoading ? (
               <p className="leaderboard-message">Loading player profile…</p>
