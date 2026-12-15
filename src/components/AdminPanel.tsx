@@ -27,6 +27,17 @@ type Pack = {
   price_coins: number
 }
 
+type ShopSetting = {
+  id: string
+  pack_id: string
+  car_id: string
+  price_coins: number
+  is_enabled: boolean
+  sort_order: number
+}
+
+type ShopDraft = { price_coins: number; is_enabled: boolean }
+
 type GrantResult = {
   grant_id: string
   player_car_id: string
@@ -52,6 +63,10 @@ export default function AdminPanel({ onOpenGarage }: { onOpenGarage: () => void 
   const { refreshPlayerData, playerData } = useAuth()
   const [pack, setPack] = useState<Pack | null>(null)
   const [cars, setCars] = useState<TestCar[]>([])
+  const [shopItems, setShopItems] = useState<ShopSetting[]>([])
+  const [shopDrafts, setShopDrafts] = useState<Record<string, ShopDraft>>({})
+  const [shopSavingId, setShopSavingId] = useState<string | null>(null)
+  const [previewCar, setPreviewCar] = useState<TestCar | null>(null)
   const [loading, setLoading] = useState(true)
   const [loadError, setLoadError] = useState('')
   const [tab, setTab] = useState<'catalog' | 'grants'>('catalog')
@@ -70,7 +85,7 @@ export default function AdminPanel({ onOpenGarage }: { onOpenGarage: () => void 
   const ownedTestCars = playerData?.cars.filter((car) => car.acquisition_source === 'test_pack').length ?? 0
 
   const fetchCatalog = useCallback(async () => {
-    return adminRequest<{ pack: Pack; items: TestCar[] }>('get_config')
+    return adminRequest<{ pack: Pack; items: TestCar[]; shop_items: ShopSetting[] }>('get_config')
   }, [])
 
   useEffect(() => {
@@ -80,6 +95,11 @@ export default function AdminPanel({ onOpenGarage }: { onOpenGarage: () => void 
         if (!active) return
         setPack(data.pack)
         setCars(data.items)
+        setShopItems(data.shop_items)
+        setShopDrafts(Object.fromEntries(data.shop_items.map((item) => [item.id, {
+          price_coins: item.price_coins,
+          is_enabled: item.is_enabled,
+        }])))
       })
       .catch((cause: unknown) => {
         if (active) setLoadError(cause instanceof Error ? cause.message : 'Could not load the Test Pack.')
@@ -97,11 +117,53 @@ export default function AdminPanel({ onOpenGarage }: { onOpenGarage: () => void 
       .then((data) => {
         setPack(data.pack)
         setCars(data.items)
+        setShopItems(data.shop_items)
+        setShopDrafts(Object.fromEntries(data.shop_items.map((item) => [item.id, {
+          price_coins: item.price_coins,
+          is_enabled: item.is_enabled,
+        }])))
       })
       .catch((cause: unknown) => {
         setLoadError(cause instanceof Error ? cause.message : 'Could not load the Test Pack.')
       })
       .finally(() => setLoading(false))
+  }
+
+  function updateShopDraft(itemId: string, patch: Partial<ShopDraft>) {
+    setShopDrafts((current) => ({
+      ...current,
+      [itemId]: { ...current[itemId], ...patch },
+    }))
+  }
+
+  async function saveShopItem(item: ShopSetting) {
+    const draft = shopDrafts[item.id]
+    if (!draft || shopSavingId) return
+    if (!Number.isSafeInteger(draft.price_coins) || draft.price_coins < 1 || draft.price_coins > 10000) {
+      setGrantError('Test Crate prices must be whole coin amounts from 1 to 10,000.')
+      return
+    }
+
+    setShopSavingId(item.id)
+    setGrantError('')
+    setStatusMessage('')
+    try {
+      const data = await adminRequest<{ item: ShopSetting }>('update_shop_item', {
+        shop_item_id: item.id,
+        price_coins: draft.price_coins,
+        is_enabled: draft.is_enabled,
+      })
+      setShopItems((current) => current.map((entry) => entry.id === item.id ? data.item : entry))
+      setShopDrafts((current) => ({
+        ...current,
+        [item.id]: { price_coins: data.item.price_coins, is_enabled: data.item.is_enabled },
+      }))
+      setStatusMessage(`${cars.find((car) => car.car_id === item.car_id)?.name ?? item.car_id} Test Crate settings saved.`)
+    } catch (cause) {
+      setGrantError(cause instanceof Error ? cause.message : 'Could not save Test Crate settings.')
+    } finally {
+      setShopSavingId(null)
+    }
   }
 
   async function grantCar(car: TestCar) {
@@ -184,7 +246,7 @@ export default function AdminPanel({ onOpenGarage }: { onOpenGarage: () => void 
           <div className="admin-meta-row">
             <span className="admin-chip free">● FREE TEST GRANTS</span>
             <span className="admin-chip">ADMIN ONLY</span>
-            <span className="admin-chip">NOT A LIVE SHOP</span>
+            <span className="admin-chip">TEST CRATE CONTROLS</span>
           </div>
         </div>
         <div className="admin-hero-mark" aria-hidden="true">◆</div>
@@ -200,8 +262,8 @@ export default function AdminPanel({ onOpenGarage }: { onOpenGarage: () => void 
           <div className="admin-panel-head">
             <div>
               <p className="admin-eyebrow">PACK CONTENTS</p>
-              <h2>Six prototype vehicles</h2>
-              <p>Each car has a permanent ID and a rarity. Choose a specific car to add it to your own Garage for testing.</p>
+              <h2>Vehicle catalog</h2>
+              <p>Edit the vehicle identity and artwork, grant a chosen car to your own Garage, or preview its rarity animation without spending coins or adding inventory.</p>
             </div>
             <span className="admin-chip">{enabledCars.length} AVAILABLE</span>
           </div>
@@ -215,10 +277,64 @@ export default function AdminPanel({ onOpenGarage }: { onOpenGarage: () => void 
           </div>
 
           <div className="admin-info-grid">
-            <div className="admin-info-card"><span>Pack status</span><strong>{pack.is_enabled ? 'Enabled' : 'Disabled'}</strong></div>
-            <div className="admin-info-card"><span>Available cars</span><strong>{enabledCars.length}</strong></div>
-            <div className="admin-info-card"><span>Test cost</span><strong>FREE</strong></div>
+            <div className="admin-info-card"><span>Admin test pack</span><strong>{pack.is_enabled ? 'Enabled' : 'Disabled'}</strong></div>
+            <div className="admin-info-card"><span>Test Crate cars</span><strong>{shopItems.filter((item) => item.is_enabled).length}</strong></div>
+            <div className="admin-info-card"><span>Admin grants</span><strong>FREE</strong></div>
           </div>
+
+          <section className="admin-shop-settings">
+            <div className="admin-shop-settings-head">
+              <div>
+                <p className="admin-eyebrow">PUBLIC SHOP CONTENTS</p>
+                <h3>One Test Crate</h3>
+                <p>Choose which vehicles appear in the single public crate and set each fixed, visible coin price. Disabled vehicles stay out of the Shop.</p>
+              </div>
+              <span className="admin-chip">{shopItems.filter((item) => item.is_enabled).length} ON DISPLAY</span>
+            </div>
+            <div className="admin-shop-settings-list">
+              {shopItems.map((item) => {
+                const car = cars.find((entry) => entry.car_id === item.car_id)
+                const draft = shopDrafts[item.id] ?? { price_coins: item.price_coins, is_enabled: item.is_enabled }
+                return (
+                  <article className="admin-shop-setting-row" key={item.id}>
+                    <div className="admin-shop-setting-car">
+                      <img src={car?.image_url} alt="" />
+                      <div><strong>{car?.name ?? item.car_id}</strong><small>{car?.rarity ?? 'Vehicle'} · {item.car_id}</small></div>
+                    </div>
+                    <label className="admin-shop-toggle">
+                      <input
+                        type="checkbox"
+                        checked={draft.is_enabled}
+                        onChange={(event) => updateShopDraft(item.id, { is_enabled: event.target.checked })}
+                      />
+                      <span>{draft.is_enabled ? 'In crate' : 'Hidden'}</span>
+                    </label>
+                    <label className="admin-shop-price">
+                      <span>PRICE</span>
+                      <input
+                        type="number"
+                        min={1}
+                        max={10000}
+                        step={1}
+                        value={draft.price_coins}
+                        onChange={(event) => updateShopDraft(item.id, { price_coins: Number(event.target.value) })}
+                      />
+                      <small>coins</small>
+                    </label>
+                    <button
+                      type="button"
+                      className="secondary admin-shop-save"
+                      onClick={() => { void saveShopItem(item) }}
+                      disabled={shopSavingId !== null}
+                    >
+                      {shopSavingId === item.id ? 'Saving…' : 'Save'}
+                    </button>
+                  </article>
+                )
+              })}
+            </div>
+            <p className="admin-shop-safety-note">This crate uses direct selection: the buyer sees the exact vehicle and price before purchasing. There are no random odds or paid surprise pulls. Animation previews below are visual tests only.</p>
+          </section>
 
           {grantError && <p className="admin-error" role="alert">{grantError}</p>}
           {statusMessage && <p className="admin-status" role="status">{statusMessage}</p>}
@@ -240,6 +356,7 @@ export default function AdminPanel({ onOpenGarage }: { onOpenGarage: () => void 
                       {grantingId === car.car_id ? 'Adding…' : 'Add to Garage'}
                     </button>
                     <button type="button" className="secondary" onClick={() => beginEdit(car)}>Edit details</button>
+                    <button type="button" className="secondary" onClick={() => setPreviewCar(car)}>Preview opening</button>
                   </div>
                 </div>
               </article>
@@ -313,6 +430,29 @@ export default function AdminPanel({ onOpenGarage }: { onOpenGarage: () => void 
                 <button type="button" onClick={() => { void saveCar() }} disabled={savingCar || !draftName.trim() || !draftImageUrl.trim().startsWith('https://')}>{savingCar ? 'Saving…' : 'Save changes'}</button>
               </div>
             </div>
+          </section>
+        </div>
+      )}
+
+      {previewCar && (
+        <div className="admin-reveal-backdrop admin-preview-backdrop" role="presentation" onMouseDown={(event) => { if (event.target === event.currentTarget) setPreviewCar(null) }}>
+          <section className={`admin-preview-reveal rarity-${rarityClass(previewCar.rarity)}`} role="dialog" aria-modal="true" aria-labelledby="admin-preview-title">
+            <button type="button" className="admin-reveal-close" onClick={() => setPreviewCar(null)} aria-label="Close animation preview">×</button>
+            <p className="admin-eyebrow">ADMIN ANIMATION PREVIEW · NO GRANT</p>
+            <div className="admin-preview-crate-scene">
+              <div className="admin-preview-crate">
+                <span className="admin-preview-crate-lid" />
+                <span className="admin-preview-crate-gem">◆</span>
+              </div>
+              <span className="admin-preview-energy" />
+              <div className="admin-preview-car">
+                <img src={previewCar.image_url} alt={previewCar.name} />
+              </div>
+            </div>
+            <span className={`rarity-pill rarity-${rarityClass(previewCar.rarity)}`}>{previewCar.rarity}</span>
+            <h2 id="admin-preview-title">{previewCar.name}</h2>
+            <p className="admin-preview-description">Preview only. This does not spend coins, change inventory, or grant a vehicle.</p>
+            <button type="button" onClick={() => setPreviewCar(null)}>Close preview</button>
           </section>
         </div>
       )}
