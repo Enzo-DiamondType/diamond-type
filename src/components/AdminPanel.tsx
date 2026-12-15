@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useState } from 'react'
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { supabase } from '../lib/supabase'
 import { getFunctionErrorMessage } from '../lib/functionError'
 import { useAuth } from '../auth/useAuth'
@@ -63,6 +63,7 @@ export default function AdminPanel({ onOpenGarage }: { onOpenGarage: () => void 
   const [draftName, setDraftName] = useState('')
   const [draftRarity, setDraftRarity] = useState<Rarity>('Common')
   const [savingCar, setSavingCar] = useState(false)
+  const grantRequestIds = useRef(new Map<string, string>())
 
   const enabledCars = useMemo(() => cars.filter((car) => car.is_enabled), [cars])
   const ownedTestCars = playerData?.cars.filter((car) => car.acquisition_source === 'test_pack').length ?? 0
@@ -93,11 +94,14 @@ export default function AdminPanel({ onOpenGarage }: { onOpenGarage: () => void 
     setGrantingId(car.car_id)
     setGrantError('')
     setStatusMessage('')
+    const requestId = grantRequestIds.current.get(car.car_id) ?? crypto.randomUUID()
+    grantRequestIds.current.set(car.car_id, requestId)
     try {
       const data = await adminRequest<GrantResult>('grant_car', {
         car_id: car.car_id,
-        request_id: crypto.randomUUID(),
+        request_id: requestId,
       })
+      grantRequestIds.current.delete(car.car_id)
       setResult(data)
       await refreshPlayerData()
       setStatusMessage(`${data.car.name} was added to your Garage.`)
