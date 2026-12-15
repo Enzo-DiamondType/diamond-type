@@ -62,6 +62,7 @@ export default function AdminPanel({ onOpenGarage }: { onOpenGarage: () => void 
   const [editCar, setEditCar] = useState<TestCar | null>(null)
   const [draftName, setDraftName] = useState('')
   const [draftRarity, setDraftRarity] = useState<Rarity>('Common')
+  const [draftImageUrl, setDraftImageUrl] = useState('')
   const [savingCar, setSavingCar] = useState(false)
   const grantRequestIds = useRef(new Map<string, string>())
 
@@ -129,6 +130,7 @@ export default function AdminPanel({ onOpenGarage }: { onOpenGarage: () => void 
     setEditCar(car)
     setDraftName(car.name)
     setDraftRarity(car.rarity)
+    setDraftImageUrl(car.image_url)
     setGrantError('')
     setStatusMessage('')
   }
@@ -143,6 +145,7 @@ export default function AdminPanel({ onOpenGarage }: { onOpenGarage: () => void 
         car_id: editCar.car_id,
         name: draftName.trim(),
         rarity: draftRarity,
+        image_url: draftImageUrl.trim(),
       })
       setCars((current) => current.map((car) => car.car_id === editCar.car_id ? data.item : car))
       setEditCar(null)
@@ -267,7 +270,7 @@ export default function AdminPanel({ onOpenGarage }: { onOpenGarage: () => void 
           <section className="admin-reveal" role="dialog" aria-modal="true" aria-labelledby="admin-edit-title">
             <button type="button" className="admin-reveal-close" onClick={() => setEditCar(null)} disabled={savingCar} aria-label="Close editor">×</button>
             <div className="admin-reveal-content">
-              <p className="admin-eyebrow">EDIT VEHICLE METADATA</p>
+              <p className="admin-eyebrow">EDIT VEHICLE DETAILS</p>
               <h2 id="admin-edit-title">{editCar.car_id}</h2>
               <div className="admin-form-grid">
                 <div className="admin-field">
@@ -281,9 +284,32 @@ export default function AdminPanel({ onOpenGarage }: { onOpenGarage: () => void 
                   </select>
                 </div>
               </div>
+              <div className="admin-field admin-image-url-field">
+                <label htmlFor="test-car-image">Vehicle image URL</label>
+                <input
+                  id="test-car-image"
+                  type="url"
+                  value={draftImageUrl}
+                  maxLength={2048}
+                  onChange={(event) => setDraftImageUrl(event.target.value)}
+                  placeholder="https://example.com/vehicle.png"
+                  autoComplete="off"
+                />
+                <small>Use a direct HTTPS image link. The preview updates as you edit it.</small>
+                <div className="admin-image-preview">
+                  {draftImageUrl.trim() ? (
+                    <img
+                      src={draftImageUrl}
+                      alt="Vehicle image preview"
+                      onError={(event) => { event.currentTarget.style.display = 'none' }}
+                      onLoad={(event) => { event.currentTarget.style.display = 'block' }}
+                    />
+                  ) : <span>No image URL entered</span>}
+                </div>
+              </div>
               <div className="admin-edit-actions">
                 <button type="button" className="secondary" onClick={() => setEditCar(null)} disabled={savingCar}>Cancel</button>
-                <button type="button" onClick={() => { void saveCar() }} disabled={savingCar || !draftName.trim()}>{savingCar ? 'Saving…' : 'Save changes'}</button>
+                <button type="button" onClick={() => { void saveCar() }} disabled={savingCar || !draftName.trim() || !draftImageUrl.trim().startsWith('https://')}>{savingCar ? 'Saving…' : 'Save changes'}</button>
               </div>
             </div>
           </section>
