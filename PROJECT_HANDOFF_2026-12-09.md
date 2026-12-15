@@ -386,17 +386,18 @@ The leaderboard is based on saved player statistics. Local CPU opponents are not
 
 Implemented on `development` and deployed to Supabase:
 
-- Expanded `start-race` from the existing passage bank with 12 new original long-form passages.
-- The new passages range from 576 to 698 characters, giving high-speed zones a much better chance of receiving text close to the 25-second target. Existing short and medium passages remain available for slower speed zones.
+- Expanded `start-race` from the existing passage bank with 15 new original long-form passages, bringing the server bank to 52 passages total.
+- The new passages range from 576 to 850 characters. The upper-range passages are 807, 816, and 850 characters, covering the approximately 833-character target required for a 25-second race at 400 WPM.
+- Raised the server's target passage-length ceiling from 700 to 850 characters. The target formula remains `WPM × 25 / 12`, bounded to the available 20–850 character range.
 - The text scroll component already keeps the active typing position visible as longer passages move through the viewport.
-- Deployed `start-race` as version 5 with JWT verification enabled. The server still chooses the passage and stores the exact text on the race session before the client starts typing.
+- Deployed `start-race` as version 6 with JWT verification enabled. The server still chooses the passage and stores the exact text on the race session before the client starts typing.
 
 ### Validation and deployment record
 
-- Latest checked `development` commit before this documentation update: `1955fef317bdeb30e79e5867fcbc0b5a4456239f`.
-- The completed GitHub Actions run for the prior implementation head `831344f283bb21f3b39f6b3a74ade97139890fca` passed dependency installation, TypeScript/Vite build, and ESLint. The follow-up profile-dialog/network-handling update and this handoff documentation update must also be checked in Actions before treating the final documentation head as validated.
+- Latest checked implementation commit before this documentation update: `71e715c538abce12a42cea4ec935878054f43086`.
+- GitHub Actions run `49607974429` completed successfully on that commit. Dependency installation, TypeScript/Vite build, and ESLint all passed. The final handoff-only documentation commit should also be allowed to complete its normal workflow.
 - Supabase reported `player-directory` ACTIVE version 1 with `verify_jwt=true`, and `start-race` ACTIVE version 5 with `verify_jwt=true`.
-- The Supabase project status endpoint reported `ACTIVE_HEALTHY`. However, the connected database-management calls for table listings, migration listings, and advisors failed with database password-authentication errors. No database migration, table change, or destructive SQL was attempted in this sprint.
+- The Supabase project status endpoint reported `ACTIVE_HEALTHY`. However, connected database table/migration inspection failed with database password-authentication errors, while the separate security/performance/health issue checks reported their check status as unavailable because the project was hibernated. These management responses are inconsistent, so a fresh database advisor audit is not confirmed. No database migration, table change, or destructive SQL was attempted in this sprint.
 - No signed-in browser end-to-end test was performed by the assistant. The new leaderboard/profile views, updated passage assignment, and longer-passage scrolling must be tested in the development preview by the user.
 
 ### Not implemented in this sprint
@@ -410,3 +411,10 @@ Implemented on `development` and deployed to Supabase:
 ### Latest sprint handoff
 
 The development branch now includes the original account/Garage/race work, secure race rewards and statistics, server-assigned speed zones, the longer server passage bank, and the new public leaderboards/player profiles. The two active deployed functions added or changed in this sprint are `player-directory` v1 and `start-race` v5. `main` remains untouched.
+
+### Additional reliability fixes — December 15, 2026
+
+- Added a shared `getFunctionErrorMessage` helper that reads the JSON error response from Supabase Edge Functions when available. Race start, race submission, leaderboard loading, and player profile loading can now show useful backend messages instead of only a generic non-2xx error.
+- Corrected the race-start error overlay so its retry button receives pointer input and is usable.
+- Improved leaderboard network-error handling, stale profile request protection, keyboard dismissal, and dialog accessibility.
+- The follow-up implementation commits also passed the GitHub Actions build and lint workflow.
