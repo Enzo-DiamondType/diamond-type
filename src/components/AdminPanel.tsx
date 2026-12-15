@@ -49,7 +49,7 @@ async function adminRequest<T>(action: string, payload: Record<string, unknown> 
 }
 
 export default function AdminPanel({ onOpenGarage }: { onOpenGarage: () => void }) {
-  const { refreshPlayerData } = useAuth()
+  const { refreshPlayerData, playerData } = useAuth()
   const [pack, setPack] = useState<Pack | null>(null)
   const [cars, setCars] = useState<TestCar[]>([])
   const [loading, setLoading] = useState(true)
@@ -65,6 +65,7 @@ export default function AdminPanel({ onOpenGarage }: { onOpenGarage: () => void 
   const [savingCar, setSavingCar] = useState(false)
 
   const enabledCars = useMemo(() => cars.filter((car) => car.is_enabled), [cars])
+  const ownedTestCars = playerData?.cars.filter((car) => car.acquisition_source === 'test_pack').length ?? 0
 
   const loadCatalog = useCallback(async () => {
     setLoading(true)
@@ -190,7 +191,7 @@ export default function AdminPanel({ onOpenGarage }: { onOpenGarage: () => void 
 
           <div className="admin-info-grid">
             <div className="admin-info-card"><span>Pack status</span><strong>{pack.is_enabled ? 'Enabled' : 'Disabled'}</strong></div>
-            <div className="admin-info-card"><span>Owned test cars</span><strong>{enabledCars.length}</strong></div>
+            <div className="admin-info-card"><span>Available cars</span><strong>{enabledCars.length}</strong></div>
             <div className="admin-info-card"><span>Test cost</span><strong>FREE</strong></div>
           </div>
 
@@ -229,6 +230,11 @@ export default function AdminPanel({ onOpenGarage }: { onOpenGarage: () => void 
               <p>Cars granted from the Test Pack appear in your normal Garage under the Test Pack section. Equip them there to see them in the race view.</p>
             </div>
             <span className="admin-chip free">NO COIN CHANGES</span>
+          </div>
+          <div className="admin-info-grid">
+            <div className="admin-info-card"><span>Test cars in your Garage</span><strong>{ownedTestCars}</strong></div>
+            <div className="admin-info-card"><span>Cars in this pack</span><strong>{enabledCars.length}</strong></div>
+            <div className="admin-info-card"><span>Test grants</span><strong>Free</strong></div>
           </div>
           <div className="admin-note"><strong>Tip</strong><span>Use “Add to Garage” on the catalog tab, then open your Garage to equip the car. The test grant is recorded separately from race rewards.</span></div>
           <button type="button" onClick={onOpenGarage}>Open my Garage</button>
@@ -270,7 +276,7 @@ export default function AdminPanel({ onOpenGarage }: { onOpenGarage: () => void 
             <div className="admin-reveal-content">
               <p className="admin-eyebrow">TEST VEHICLE GRANTED</p>
               <div className="admin-reveal-art">
-                <img src={result.car.image_url} alt={result.car.name} />
+                <img src={result.car.image_url} alt={result.car.name} onError={(event) => { event.currentTarget.style.display = 'none'; event.currentTarget.parentElement?.classList.add('image-failed') }} />
               </div>
               <span className={`rarity-pill rarity-${rarityClass(result.car.rarity)}`}>{result.car.rarity}</span>
               <h2 id="admin-reveal-title">{result.car.name}</h2>
