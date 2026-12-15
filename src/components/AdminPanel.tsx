@@ -148,6 +148,7 @@ export default function AdminPanel({ onOpenGarage }: { onOpenGarage: () => void 
         image_url: draftImageUrl.trim(),
       })
       setCars((current) => current.map((car) => car.car_id === editCar.car_id ? data.item : car))
+      await refreshPlayerData()
       setEditCar(null)
       setStatusMessage(`${data.item.name} was updated.`)
     } catch (cause) {
