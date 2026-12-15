@@ -31,7 +31,6 @@ export type PlayerCar = {
   catalog_name?: string
   catalog_rarity?: string
   catalog_image_url?: string
-  catalog_sell_value_coins?: number
 }
 
 export type PlayerData = {
