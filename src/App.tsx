@@ -4,12 +4,13 @@ import TypingTest from './components/TypingTest'
 import Garage from './components/Garage'
 import Leaderboards from './components/Leaderboards'
 import AdminPanel from './components/AdminPanel'
+import Shop from './components/Shop'
 import AuthPage from './auth/AuthPage'
 import AccountSettings from './auth/AccountSettings'
 import { useAuth } from './auth/useAuth'
 import { supabase } from './lib/supabase'
 
-type AppPage = 'garage' | 'race' | 'leaderboards' | 'admin'
+type AppPage = 'garage' | 'race' | 'shop' | 'leaderboards' | 'admin'
 type AdminStatus = { userId: string; isAdmin: boolean }
 
 export default function App() {
@@ -77,6 +78,8 @@ export default function App() {
         <main className="app">
           <TypingTest />
         </main>
+      ) : page === 'shop' ? (
+        <Shop onOpenGarage={() => setPage('garage')} />
       ) : page === 'leaderboards' ? (
         <Leaderboards />
       ) : isAdmin ? (
