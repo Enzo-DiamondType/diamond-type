@@ -14,6 +14,7 @@ import RaceResults, { type ResultRow } from './RaceResults'
 import RaceDashboard from './RaceDashboard'
 import DisqualifiedNotice from './DisqualifiedNotice'
 import TypingText from './TypingText'
+import { getFunctionErrorMessage } from '../lib/functionError'
 import './RaceStage.css'
 
 const CAR_SRC = '/cars/starter.png'
@@ -205,7 +206,10 @@ export default function TypingTest() {
           if (cancelled) return
           if (error || !data?.race_id || !data?.text || !data?.passage_id) {
             setCountdown(null)
-            setRaceStartError(error?.message || data?.error || 'Could not start your race. Please try again.')
+            const message = error
+              ? await getFunctionErrorMessage(error, 'Could not start your race. Please try again.')
+              : (typeof data?.error === 'string' ? data.error : 'Could not start your race. Please try again.')
+            setRaceStartError(message)
             return
           }
 
@@ -272,7 +276,10 @@ export default function TypingTest() {
       })
 
       if (error || !data || typeof data.coins_awarded !== 'number') {
-        throw new Error(error?.message || data?.error || 'Your race could not be saved.')
+        const message = error
+          ? await getFunctionErrorMessage(error, 'Your race could not be saved.')
+          : (typeof data?.error === 'string' ? data.error : 'Your race could not be saved.')
+        throw new Error(message)
       }
 
       setCoinsEarned(data.coins_awarded)
