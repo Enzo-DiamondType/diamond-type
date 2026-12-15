@@ -1,18 +1,43 @@
-import { useState } from 'react'
+import { useEffect, useState } from 'react'
 import TopBar from './components/TopBar'
 import TypingTest from './components/TypingTest'
 import Garage from './components/Garage'
 import Leaderboards from './components/Leaderboards'
+import AdminPanel from './components/AdminPanel'
 import AuthPage from './auth/AuthPage'
 import AccountSettings from './auth/AccountSettings'
 import { useAuth } from './auth/useAuth'
+import { supabase } from './lib/supabase'
 
-type AppPage = 'garage' | 'race' | 'leaderboards'
+type AppPage = 'garage' | 'race' | 'leaderboards' | 'admin'
 
 export default function App() {
   const [page, setPage] = useState<AppPage>('garage')
   const [settingsOpen, setSettingsOpen] = useState(false)
+  const [isAdmin, setIsAdmin] = useState(false)
   const { loading, user, passwordRecovery, finishPasswordRecovery } = useAuth()
+
+  useEffect(() => {
+    let cancelled = false
+    setIsAdmin(false)
+
+    if (!user || !supabase) return
+
+    void supabase.functions.invoke('crate-admin', {
+      body: { action: 'whoami' },
+    }).then(({ data, error }) => {
+      if (cancelled) return
+      setIsAdmin(!error && data?.is_admin === true)
+    }).catch(() => {
+      if (!cancelled) setIsAdmin(false)
+    })
+
+    return () => { cancelled = true }
+  }, [user?.id])
+
+  useEffect(() => {
+    if (!isAdmin && page === 'admin') setPage('garage')
+  }, [isAdmin, page])
 
   if (loading) {
     return <div className="app-loading">Loading Diamond Type…</div>
@@ -40,6 +65,7 @@ export default function App() {
     <>
       <TopBar
         activePage={page}
+        isAdmin={isAdmin}
         onNavigate={setPage}
         onSettingsClick={() => setSettingsOpen(true)}
       />
@@ -49,8 +75,12 @@ export default function App() {
         <main className="app">
           <TypingTest />
         </main>
-      ) : (
+      ) : page === 'leaderboards' ? (
         <Leaderboards />
+      ) : isAdmin ? (
+        <AdminPanel onOpenGarage={() => setPage('garage')} />
+      ) : (
+        <Garage />
       )}
       {settingsOpen && user && (
         <AccountSettings onClose={() => setSettingsOpen(false)} />
