@@ -53,11 +53,6 @@ function number(value: number) {
   return new Intl.NumberFormat().format(Number(value) || 0)
 }
 
-function carName(carId: string | null) {
-  if (!carId) return 'No vehicle'
-  return carId.replace(/[-_]/g, ' ').replace(/\b\w/g, (letter) => letter.toUpperCase())
-}
-
 const PROFILE_RARITY_ORDER = ['Common', 'Uncommon', 'Rare', 'Epic', 'Legendary', 'Diamond', 'Admin', 'Event-win-only']
 
 function rarityRank(rarity: string) {
