@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from 'react'
 import { supabase } from '../lib/supabase'
+import { getFunctionErrorMessage } from '../lib/functionError'
 import './Leaderboards.css'
 
 type SortMode = 'races' | 'average' | 'best'
@@ -73,7 +74,10 @@ export default function Leaderboards() {
         if (cancelled) return
 
         if (invokeError || !Array.isArray(data?.players)) {
-          setError(data?.error || invokeError?.message || 'Could not load the leaderboard.')
+          const message = invokeError
+            ? await getFunctionErrorMessage(invokeError, 'Could not load the leaderboard.')
+            : (typeof data?.error === 'string' ? data.error : 'Could not load the leaderboard.')
+          setError(message)
           setPlayers([])
         } else {
           setPlayers(data.players as LeaderboardPlayer[])
@@ -127,7 +131,10 @@ export default function Leaderboards() {
       })
       if (profileRequestId.current !== requestId) return
       if (invokeError || !data?.profile) {
-        setProfileError(data?.error || invokeError?.message || 'Could not load this player profile.')
+        const message = invokeError
+          ? await getFunctionErrorMessage(invokeError, 'Could not load this player profile.')
+          : (typeof data?.error === 'string' ? data.error : 'Could not load this player profile.')
+        setProfileError(message)
       } else {
         setProfile(data.profile as PublicProfile)
       }
