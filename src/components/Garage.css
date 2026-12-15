@@ -40,6 +40,3 @@
 
 .garage-car-item{display:flex;flex-direction:column;min-width:0;gap:.35rem}
 .garage-car-item .garage-car-card{width:100%}
-.garage-sell-duplicate{width:100%;margin:0;padding:.42rem .55rem;border:1px solid #f5b83d44;border-radius:8px;background:#f5b83d0a;color:#eac56e;font-size:.64rem;font-weight:750;letter-spacing:.015em}
-.garage-sell-duplicate:hover:not(:disabled){border-color:#f5b83d99;background:#f5b83d17;color:#ffdc8b}
-.garage-sale-notice{padding:.7rem .9rem;margin:.7rem 0;border:1px solid #5dd39e55;border-radius:8px;background:#5dd39e0d;color:#75e3ad;font-size:.78rem}
