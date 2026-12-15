@@ -11,12 +11,26 @@ function formatNumber(value: number) {
 
 function getCarInfo(car: PlayerCar): CarInfo {
   const known = CAR_CATALOG[car.car_id]
-  if (known) return known
+  if (known) {
+    return {
+      ...known,
+      name: car.catalog_name || known.name,
+      rarity: car.catalog_rarity || known.rarity,
+      image: car.catalog_image_url || known.image,
+    }
+  }
   const pack = car.acquisition_source === 'starter' || !car.acquisition_source
     ? 'Miscellaneous'
-    : car.acquisition_source.replace(/[-_]/g, ' ').replace(/\b\w/g, letter => letter.toUpperCase())
-  const name = car.car_id.replace(/[-_]/g, ' ').replace(/\b\w/g, letter => letter.toUpperCase())
-  return { name, rarity: 'Unassigned', pack }
+    : car.acquisition_source === 'test_pack'
+      ? 'Test Pack'
+      : car.acquisition_source.replace(/[-_]/g, ' ').replace(/\b\w/g, letter => letter.toUpperCase())
+  const name = car.catalog_name || car.car_id.replace(/[-_]/g, ' ').replace(/\b\w/g, letter => letter.toUpperCase())
+  return {
+    name,
+    rarity: car.catalog_rarity || 'Unassigned',
+    pack,
+    image: car.catalog_image_url,
+  }
 }
 
 function sortCars(cars: PlayerCar[]) {
