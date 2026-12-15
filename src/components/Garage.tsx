@@ -14,7 +14,7 @@ function getCarInfo(car: PlayerCar): CarInfo {
   if (known) {
     return {
       ...known,
-      pack: car.acquisition_source === 'shop' ? 'Shop' : known.pack,
+      pack: car.acquisition_source === 'shop' ? 'Test Crate' : known.pack,
       name: car.catalog_name || known.name,
       rarity: car.catalog_rarity || known.rarity,
       image: car.catalog_image_url || known.image,
@@ -24,7 +24,9 @@ function getCarInfo(car: PlayerCar): CarInfo {
     ? 'Miscellaneous'
     : car.acquisition_source === 'test_pack'
       ? 'Test Pack'
-      : car.acquisition_source.replace(/[-_]/g, ' ').replace(/\b\w/g, letter => letter.toUpperCase())
+      : car.acquisition_source === 'shop'
+        ? 'Test Crate'
+        : car.acquisition_source.replace(/[-_]/g, ' ').replace(/\b\w/g, letter => letter.toUpperCase())
   const name = car.catalog_name || car.car_id.replace(/[-_]/g, ' ').replace(/\b\w/g, letter => letter.toUpperCase())
   return {
     name,
@@ -179,7 +181,7 @@ export default function Garage() {
             </div>
           </section>
         ))}
-        {playerData.cars.length === 0 && <p className="garage-empty">Your collection is empty. Visit the Shop when crates become available.</p>}
+        {playerData.cars.length === 0 && <p className="garage-empty">Your collection is empty. Visit the Shop to add a vehicle.</p>}
       </section>
     </main>
   )
