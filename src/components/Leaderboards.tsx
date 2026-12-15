@@ -13,7 +13,19 @@ type LeaderboardPlayer = {
   wins: number
   average_wpm: number
   best_wpm: number
+  equipped_car_id: string
+  equipped_car_name: string
+  equipped_car_image_url: string | null
   is_current_user: boolean
+}
+
+type ProfileCar = {
+  car_id: string
+  name: string
+  rarity: string
+  image_url: string | null
+  pack: string
+  is_equipped: boolean
 }
 
 type PublicProfile = {
@@ -25,6 +37,9 @@ type PublicProfile = {
   best_wpm: number
   cars_owned: number
   equipped_car_id: string | null
+  equipped_car_name: string
+  equipped_car_image_url: string | null
+  owned_cars: ProfileCar[]
   is_current_user: boolean
 }
 
@@ -41,6 +56,13 @@ function number(value: number) {
 function carName(carId: string | null) {
   if (!carId) return 'No vehicle'
   return carId.replace(/[-_]/g, ' ').replace(/\b\w/g, (letter) => letter.toUpperCase())
+}
+
+const PROFILE_RARITY_ORDER = ['Common', 'Uncommon', 'Rare', 'Epic', 'Legendary', 'Diamond', 'Admin', 'Event-win-only']
+
+function rarityRank(rarity: string) {
+  const index = PROFILE_RARITY_ORDER.indexOf(rarity)
+  return index < 0 ? PROFILE_RARITY_ORDER.length : index
 }
 
 export default function Leaderboards() {
@@ -213,8 +235,16 @@ export default function Leaderboards() {
                   >
                     <span className="leaderboard-rank">{player.rank === 1 ? '1' : number(player.rank)}</span>
                     <span className="leaderboard-racer">
-                      <strong>{player.display_name || player.username}</strong>
-                      <small>@{player.username}{player.is_current_user ? ' · You' : ''}</small>
+                      <img
+                        className="leaderboard-car-thumb"
+                        src={player.equipped_car_image_url || '/cars/starter.png'}
+                        alt={`${player.equipped_car_name} equipped`}
+                        loading="lazy"
+                      />
+                      <span className="leaderboard-racer-copy">
+                        <strong>{player.display_name || player.username}</strong>
+                        <small>@{player.username}{player.is_current_user ? ' · You' : ''}</small>
+                      </span>
                     </span>
                     <span className="numeric">{number(player.races_completed)}</span>
                     <span className="numeric">{Math.round(player.average_wpm)}</span>
@@ -242,20 +272,56 @@ export default function Leaderboards() {
               <p className="leaderboard-message error" role="alert">{profileError}</p>
             ) : profile ? (
               <>
-                <p className="leaderboard-eyebrow">RACER PROFILE</p>
-                <h2 id="player-profile-title">{profile.display_name || profile.username}</h2>
-                <p className="player-profile-handle">@{profile.username}{profile.is_current_user ? ' · This is you' : ''}</p>
+                <div className="player-profile-hero">
+                  <div className="player-profile-identity">
+                    <p className="leaderboard-eyebrow">RACER PROFILE</p>
+                    <h2 id="player-profile-title">{profile.display_name || profile.username}</h2>
+                    <p className="player-profile-handle">@{profile.username}{profile.is_current_user ? ' · This is you' : ''}</p>
+                  </div>
+                  <div className="player-profile-equipped">
+                    <img src={profile.equipped_car_image_url || '/cars/starter.png'} alt={profile.equipped_car_name} />
+                    <span>EQUIPPED</span>
+                    <strong>{profile.equipped_car_name}</strong>
+                  </div>
+                </div>
                 <div className="player-profile-stats">
                   <div><span>RACES</span><strong>{number(profile.races_completed)}</strong></div>
                   <div><span>WINS</span><strong>{number(profile.wins)}</strong></div>
                   <div><span>AVERAGE WPM</span><strong>{Math.round(profile.average_wpm)}</strong></div>
                   <div><span>TOP WPM</span><strong>{Math.round(profile.best_wpm)}</strong></div>
                 </div>
-                <div className="player-profile-car">
-                  <span>GARAGE</span>
-                  <strong>{number(profile.cars_owned)} {profile.cars_owned === 1 ? 'vehicle' : 'vehicles'}</strong>
-                  <small>Equipped: {carName(profile.equipped_car_id)}</small>
-                </div>
+                <section className="player-profile-collection">
+                  <div className="player-profile-collection-heading">
+                    <div>
+                      <span>PLAYER COLLECTION</span>
+                      <strong>{number(profile.cars_owned)} {profile.cars_owned === 1 ? 'vehicle' : 'vehicles'}</strong>
+                    </div>
+                    <small>Sorted by rarity</small>
+                  </div>
+                  {profile.owned_cars.length === 0 ? (
+                    <p className="player-profile-empty">No vehicles collected yet.</p>
+                  ) : (
+                    <div className="player-profile-car-grid">
+                      {[...profile.owned_cars]
+                        .sort((a, b) => rarityRank(a.rarity) - rarityRank(b.rarity) || a.name.localeCompare(b.name))
+                        .map((car, index) => (
+                          <article className={`player-profile-car-card rarity-${car.rarity.toLowerCase().replace(/[^a-z0-9]+/g, '-')}`} key={`${car.car_id}-${index}`}>
+                            <div className="player-profile-car-art">
+                              {car.image_url
+                                ? <img src={car.image_url} alt={car.name} loading="lazy" />
+                                : <span>◆</span>}
+                              {car.is_equipped && <b>Equipped</b>}
+                            </div>
+                            <div className="player-profile-car-copy">
+                              <strong>{car.name}</strong>
+                              <small>{car.rarity}</small>
+                              <span>{car.pack}</span>
+                            </div>
+                          </article>
+                        ))}
+                    </div>
+                  )}
+                </section>
               </>
             ) : null}
           </section>
