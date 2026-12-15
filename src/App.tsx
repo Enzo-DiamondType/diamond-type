@@ -2,11 +2,12 @@ import { useState } from 'react'
 import TopBar from './components/TopBar'
 import TypingTest from './components/TypingTest'
 import Garage from './components/Garage'
+import Leaderboards from './components/Leaderboards'
 import AuthPage from './auth/AuthPage'
 import AccountSettings from './auth/AccountSettings'
 import { useAuth } from './auth/useAuth'
 
-type AppPage = 'garage' | 'race'
+type AppPage = 'garage' | 'race' | 'leaderboards'
 
 export default function App() {
   const [page, setPage] = useState<AppPage>('garage')
@@ -44,10 +45,12 @@ export default function App() {
       />
       {page === 'garage' ? (
         <Garage />
-      ) : (
+      ) : page === 'race' ? (
         <main className="app">
           <TypingTest />
         </main>
+      ) : (
+        <Leaderboards />
       )}
       {settingsOpen && user && (
         <AccountSettings onClose={() => setSettingsOpen(false)} />
