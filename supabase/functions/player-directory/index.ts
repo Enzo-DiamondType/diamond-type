@@ -21,6 +21,30 @@ const SORT_COLUMNS: Record<SortMode, "races_completed" | "average_wpm" | "best_w
   best: "best_wpm",
 };
 
+function formatCarName(carId: string) {
+  return carId.replace(/[-_]/g, " ").replace(/\b\w/g, (letter) => letter.toUpperCase());
+}
+
+function packName(source: string) {
+  if (source === "starter") return "Miscellaneous";
+  if (source === "shop") return "Test Crate";
+  if (source === "test_pack") return "Test Pack";
+  return source.replace(/[-_]/g, " ").replace(/\b\w/g, (letter) => letter.toUpperCase());
+}
+
+async function getCarCatalog(admin: ReturnType<typeof createClient>, carIds: string[]) {
+  const ids = [...new Set(carIds.filter((id) => id !== "starter"))];
+  if (ids.length === 0) return new Map<string, { name: string; rarity: string; image_url: string }>();
+
+  const { data, error } = await admin
+    .from("crate_items")
+    .select("car_id, name, rarity, image_url")
+    .in("car_id", ids);
+
+  if (error) throw error;
+  return new Map((data ?? []).map((car) => [car.car_id, car]));
+}
+
 Deno.serve(async (req: Request) => {
   if (req.method === "OPTIONS") return new Response("ok", { headers: corsHeaders });
   if (req.method !== "POST") return json({ error: "Method not allowed." }, 405);
@@ -59,12 +83,11 @@ Deno.serve(async (req: Request) => {
     }
     const sort: SortMode = requestedSort;
 
-    const sortColumn = SORT_COLUMNS[sort];
     const { data: stats, error: statsError } = await admin
       .from("player_stats")
       .select("user_id, races_completed, wins, average_wpm, best_wpm")
       .gt("races_completed", 0)
-      .order(sortColumn, { ascending: false })
+      .order(SORT_COLUMNS[sort], { ascending: false })
       .order("user_id", { ascending: true })
       .limit(50);
 
@@ -76,20 +99,31 @@ Deno.serve(async (req: Request) => {
     const userIds = (stats ?? []).map((row) => row.user_id);
     if (userIds.length === 0) return json({ mode: "leaderboard", sort, players: [] });
 
-    const { data: profiles, error: profilesError } = await admin
-      .from("profiles")
-      .select("id, username, display_name")
-      .in("id", userIds);
+    const [{ data: profiles, error: profilesError }, { data: equippedCars, error: equippedError }] = await Promise.all([
+      admin.from("profiles").select("id, username, display_name").in("id", userIds),
+      admin.from("player_cars").select("user_id, car_id").in("user_id", userIds).eq("is_equipped", true),
+    ]);
 
-    if (profilesError) {
-      console.error("Leaderboard profile lookup failed:", profilesError.message);
-      return json({ error: "Player names could not be loaded. Please try again." }, 500);
+    if (profilesError || equippedError) {
+      console.error("Leaderboard player detail lookup failed:", profilesError?.message ?? equippedError?.message);
+      return json({ error: "Player names or equipped vehicles could not be loaded. Please try again." }, 500);
+    }
+
+    let carById: Map<string, { name: string; rarity: string; image_url: string }>;
+    try {
+      carById = await getCarCatalog(admin, (equippedCars ?? []).map((car) => car.car_id));
+    } catch (error) {
+      console.error("Leaderboard car catalog lookup failed:", error instanceof Error ? error.message : error);
+      return json({ error: "Equipped vehicle details could not be loaded. Please try again." }, 500);
     }
 
     const profileById = new Map((profiles ?? []).map((profile) => [profile.id, profile]));
+    const equippedByUser = new Map((equippedCars ?? []).map((car) => [car.user_id, car.car_id]));
     const players = (stats ?? []).flatMap((row, index) => {
       const profile = profileById.get(row.user_id);
       if (!profile) return [];
+      const equippedId = equippedByUser.get(row.user_id) ?? "starter";
+      const vehicle = carById.get(equippedId);
       return [{
         rank: index + 1,
         username: profile.username,
@@ -98,6 +132,9 @@ Deno.serve(async (req: Request) => {
         wins: Number(row.wins ?? 0),
         average_wpm: Number(row.average_wpm ?? 0),
         best_wpm: Number(row.best_wpm ?? 0),
+        equipped_car_id: equippedId,
+        equipped_car_name: equippedId === "starter" ? "Starter" : (vehicle?.name ?? formatCarName(equippedId)),
+        equipped_car_image_url: equippedId === "starter" ? "/cars/starter.png" : (vehicle?.image_url ?? null),
         is_current_user: row.user_id === authData.user.id,
       }];
     });
@@ -124,15 +161,8 @@ Deno.serve(async (req: Request) => {
     if (!profile) return json({ error: "That player could not be found." }, 404);
 
     const [{ data: stats, error: statsError }, { data: cars, error: carsError }] = await Promise.all([
-      admin
-        .from("player_stats")
-        .select("races_completed, wins, average_wpm, best_wpm")
-        .eq("user_id", profile.id)
-        .maybeSingle(),
-      admin
-        .from("player_cars")
-        .select("car_id, is_equipped")
-        .eq("user_id", profile.id),
+      admin.from("player_stats").select("races_completed, wins, average_wpm, best_wpm").eq("user_id", profile.id).maybeSingle(),
+      admin.from("player_cars").select("car_id, acquisition_source, is_equipped, acquired_at").eq("user_id", profile.id).order("acquired_at", { ascending: true }),
     ]);
 
     if (statsError || carsError) {
@@ -140,7 +170,27 @@ Deno.serve(async (req: Request) => {
       return json({ error: "That player profile could not be loaded." }, 500);
     }
 
-    const ownedCars = cars ?? [];
+    const ownedRows = cars ?? [];
+    let carById: Map<string, { name: string; rarity: string; image_url: string }>;
+    try {
+      carById = await getCarCatalog(admin, ownedRows.map((car) => car.car_id));
+    } catch (error) {
+      console.error("Public profile car catalog lookup failed:", error instanceof Error ? error.message : error);
+      return json({ error: "That player's vehicle collection could not be loaded." }, 500);
+    }
+
+    const ownedCars = ownedRows.map((car) => {
+      const vehicle = carById.get(car.car_id);
+      return {
+        car_id: car.car_id,
+        name: car.car_id === "starter" ? "Starter" : (vehicle?.name ?? formatCarName(car.car_id)),
+        rarity: car.car_id === "starter" ? "Common" : (vehicle?.rarity ?? "Unassigned"),
+        image_url: car.car_id === "starter" ? "/cars/starter.png" : (vehicle?.image_url ?? null),
+        pack: packName(car.acquisition_source),
+        is_equipped: car.is_equipped,
+      };
+    });
+
     const equipped = ownedCars.find((car) => car.is_equipped);
 
     return json({
@@ -154,6 +204,9 @@ Deno.serve(async (req: Request) => {
         best_wpm: Number(stats?.best_wpm ?? 0),
         cars_owned: ownedCars.length,
         equipped_car_id: equipped?.car_id ?? null,
+        equipped_car_name: equipped?.name ?? "No vehicle",
+        equipped_car_image_url: equipped?.image_url ?? null,
+        owned_cars: ownedCars,
         is_current_user: profile.id === authData.user.id,
       },
     });
