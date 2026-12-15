@@ -483,6 +483,44 @@ The image URLs are the exact external links supplied by the user. The admin UI i
 - The health investigation did not find evidence of a current Auth or PostgREST outage. No service restart, JWT configuration change, database password change, or API key rotation was performed.
 - Security Advisor still reports two pre-existing warnings: leaked-password protection is disabled, and the signed-in user role can call the ownership-checking `equip_player_car` SECURITY DEFINER function. These are separate from the new Test Pack tables/RPC; review them deliberately rather than changing authentication or car-equipping behavior during the crate prototype.
 
-### User testing still required
+### User testing update
 
-The assistant has not performed a signed-in browser test using the user's actual session. The user should open the development preview, sign in with the existing account, confirm the Admin navigation appears, edit a car's name/rarity, grant a selected car, and verify that the updated metadata appears in Garage and can be equipped. No test car has been granted to the user's Garage yet.
+- The user confirmed that the Test Pack panel works, the vehicles grant to the Garage, and all vehicles can be equipped from the Garage.
+- The remaining issue reported by the user was that the Race lanes still showed the starter sprite. The December 15 follow-up now passes the equipped car's catalog image into the player's race lane and the player's result row. A signed-in browser verification is still needed after the preview rebuild.
+
+
+## 20. Equipped race vehicles, public Shop collections, and image editing — December 15, 2026
+
+### Race scene vehicle synchronization
+
+- The race lane previously used a hard-coded starter sprite. The player's racer now reads the equipped player_cars row and chooses the current catalog image URL, with the static car catalog and starter sprite as fallbacks.
+- The player row in Race Results uses the same equipped vehicle image. Bot cars continue to use the existing starter sprite and bot tint treatments.
+- AuthContext now loads catalog name, rarity, image URL, and Shop resale value for the current user's own vehicles acquired through either test_pack or shop.
+
+### Admin image editor
+
+- The Test Pack vehicle editor now includes a direct image URL field, HTTPS validation, and an image preview.
+- The authenticated crate-admin Edge Function validates that the image URL is valid HTTPS and stores it in crate_items.image_url.
+- Garage, Race, Shop, and owned collection metadata reuse the same central catalog image, so changing it updates the places where that vehicle is displayed after player data refreshes.
+
+### Shop collections
+
+- Added a public authenticated Shop page with three curated collections: **Street Series**, **Velocity Series**, and **Apex Series**.
+- The Shop currently lists six prototype cars across those collections:
+  - Street Series: Rightlane (25 coins), Red Enzo (50 coins).
+  - Velocity Series: Solar W1 (100 coins), Aurora GT (200 coins).
+  - Apex Series: Bugatti Chiron (400 coins), Golden LaFerrari (800 coins).
+- Each collection card previews a themed crate. Selecting it displays the exact vehicles, rarity labels, images, and prices. The player selects a specific vehicle; there is no random drop or surprise reward.
+- Shop purchase actions run server-side. The RPC verifies the listing is still active, locks the coin wallet, verifies the available balance, deducts the exact price, inserts the owned vehicle, records the purchase, and writes a coin transaction. Requests use per-user idempotency IDs to prevent accidental duplicate purchases from retries.
+- Shop purchases can be repeated, so a player may own extra copies. The Garage displays a **Sell extra copy** action only for un-equipped duplicate copies whose acquisition source is shop.
+- Selling a Shop duplicate grants a fixed 20% refund: 5, 10, 20, 40, 80, or 160 coins for the six current vehicles. The backend checks ownership, confirms the vehicle is not equipped, requires at least two copies, requires the sold row to have acquisition source shop, and records the sale. Free Test Pack grants and starter cars cannot be sold.
+- The public Shop catalog, purchase ledger, and sale ledger have RLS enabled; direct access from anon/authenticated client roles is revoked. The client calls an authenticated Edge Function which verifies the JWT and uses server-only RPCs.
+
+### Database and Edge Function changes
+
+- Added shop_crate_packs, shop_crate_items, shop_purchases, and shop_sales.
+- Added purchase_shop_car(uuid,text,uuid) and sell_duplicate_shop_car(uuid,uuid,uuid) RPCs with execution limited to service_role.
+- Applied migrations 20261215195922_shop_crates_and_duplicate_sales and 20261215200402_guard_test_pack_duplicate_sales.
+- Extended crate-admin with get_shop_catalog, buy_car, and sell_duplicate actions; deployed version 4 with JWT verification enabled. It also returns only the current user's own catalog metadata to signed-in users.
+- Verified the database currently has 3 enabled Shop collections and 6 enabled car listings, RLS is enabled on all 4 Shop tables, both RPCs are callable by service_role and not callable by authenticated, and the purchase/sale ledgers are empty at the time of verification.
+- No actual coins were spent or refunded while implementing or smoke-testing the Shop.
