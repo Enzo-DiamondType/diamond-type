@@ -656,3 +656,35 @@ revoke all on function public.purchase_shop_car(uuid,text,uuid) from public,anon
 revoke all on function public.sell_duplicate_shop_car(uuid,uuid,uuid) from public,anon,authenticated;
 grant execute on function public.purchase_shop_car(uuid,text,uuid) to service_role;
 grant execute on function public.sell_duplicate_shop_car(uuid,uuid,uuid) to service_role;
+
+
+
+-- Current Test Crate configuration: the former three collections are consolidated.
+insert into public.shop_crate_packs(id,name,description,is_enabled,sort_order)
+values(
+  'test-crate',
+  'Test Crate',
+  'The full Diamond Type vehicle collection. Browse every available car and choose exactly which one to add to your Garage.',
+  true,
+  1
+)
+on conflict(id) do update set
+  name=excluded.name,
+  description=excluded.description,
+  is_enabled=true,
+  sort_order=excluded.sort_order,
+  updated_at=now();
+
+update public.shop_crate_items set pack_id='test-crate';
+delete from public.shop_crate_packs where id <> 'test-crate';
+
+-- Vehicle resale is disabled and removed from the current schema.
+drop function if exists public.sell_duplicate_shop_car(uuid,uuid,uuid);
+drop table if exists public.shop_sales;
+alter table public.shop_crate_items drop column if exists sell_value_coins;
+
+alter table public.player_coin_transactions
+  drop constraint if exists player_coin_transactions_transaction_type_check;
+alter table public.player_coin_transactions
+  add constraint player_coin_transactions_transaction_type_check
+  check (transaction_type = any (array['race_reward'::text, 'crate_purchase'::text, 'admin_adjustment'::text]));
