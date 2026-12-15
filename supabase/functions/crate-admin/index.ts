@@ -96,7 +96,23 @@ Deno.serve(async (req: Request) => {
       return json({ error: "Your Test Pack vehicle details could not be loaded." }, 500);
     }
 
-    return json({ items: items ?? [] });
+    const { data: shopValues, error: shopValuesError } = await admin
+      .from("shop_crate_items")
+      .select("car_id, sell_value_coins")
+      .in("car_id", ownedIds);
+
+    if (shopValuesError) {
+      console.error("Owned vehicle sale metadata lookup failed:", shopValuesError.message);
+      return json({ error: "Your vehicle sale details could not be loaded." }, 500);
+    }
+
+    const sellValues = new Map((shopValues ?? []).map((item) => [item.car_id, item.sell_value_coins]));
+    const ownedItems = (items ?? []).map((item) => ({
+      ...item,
+      sell_value_coins: sellValues.get(item.car_id) ?? null,
+    }));
+
+    return json({ items: ownedItems });
   }
 
   if (body.action === "get_shop_catalog") {
