@@ -85,10 +85,10 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       if (dataRequestId.current !== requestId) return
 
       const baseCars = carsResult.data as PlayerCar[]
-      const hasTestCars = baseCars.some((car) => car.acquisition_source === 'test_pack')
+      const hasCatalogCars = baseCars.some((car) => car.acquisition_source === 'test_pack' || car.acquisition_source === 'shop')
       let testMetadata = new Map<string, { name: string; rarity: string; image_url: string }>()
 
-      if (hasTestCars) {
+      if (hasCatalogCars) {
         try {
           const { data: metadata, error: metadataError } = await supabase.functions.invoke('crate-admin', {
             body: { action: 'get_owned_car_details' },
