@@ -1,0 +1,237 @@
+import { useEffect, useState } from 'react'
+import { supabase } from '../lib/supabase'
+import { useAuth } from '../auth/useAuth'
+import './Leaderboards.css'
+
+type SortMode = 'races' | 'average' | 'best'
+
+type LeaderboardPlayer = {
+  rank: number
+  username: string
+  display_name: string
+  races_completed: number
+  wins: number
+  average_wpm: number
+  best_wpm: number
+  is_current_user: boolean
+}
+
+type PublicProfile = {
+  username: string
+  display_name: string
+  races_completed: number
+  wins: number
+  average_wpm: number
+  best_wpm: number
+  cars_owned: number
+  equipped_car_id: string | null
+  is_current_user: boolean
+}
+
+const SORT_OPTIONS: { value: SortMode; label: string; title: string }[] = [
+  { value: 'races', label: 'Most races', title: 'Rank players by completed races' },
+  { value: 'average', label: 'Average WPM', title: 'Rank players by average WPM' },
+  { value: 'best', label: 'Top WPM', title: 'Rank players by their best WPM' },
+]
+
+function number(value: number) {
+  return new Intl.NumberFormat().format(Number(value) || 0)
+}
+
+function carName(carId: string | null) {
+  if (!carId) return 'No vehicle'
+  return carId.replace(/[-_]/g, ' ').replace(/\b\w/g, (letter) => letter.toUpperCase())
+}
+
+export default function Leaderboards() {
+  const [sort, setSort] = useState<SortMode>('races')
+  const [players, setPlayers] = useState<LeaderboardPlayer[]>([])
+  const [loading, setLoading] = useState(true)
+  const [error, setError] = useState('')
+  const [selectedHandle, setSelectedHandle] = useState<string | null>(null)
+  const [profile, setProfile] = useState<PublicProfile | null>(null)
+  const [profileLoading, setProfileLoading] = useState(false)
+  const [profileError, setProfileError] = useState('')
+  const { username } = useAuth()
+
+  useEffect(() => {
+    let cancelled = false
+
+    async function loadLeaderboard() {
+      setLoading(true)
+      setError('')
+      if (!supabase) {
+        setError('The player directory is not configured in this preview.')
+        setLoading(false)
+        return
+      }
+
+      const { data, error: invokeError } = await supabase.functions.invoke('player-directory', {
+        body: { mode: 'leaderboard', sort },
+      })
+      if (cancelled) return
+
+      if (invokeError || !Array.isArray(data?.players)) {
+        setError(data?.error || invokeError?.message || 'Could not load the leaderboard.')
+        setPlayers([])
+      } else {
+        setPlayers(data.players as LeaderboardPlayer[])
+      }
+      setLoading(false)
+    }
+
+    void loadLeaderboard()
+    return () => { cancelled = true }
+  }, [sort])
+
+  useEffect(() => {
+    if (!selectedHandle) return
+    function onKeyDown(event: KeyboardEvent) {
+      if (event.key === 'Escape') setSelectedHandle(null)
+    }
+    window.addEventListener('keydown', onKeyDown)
+    return () => window.removeEventListener('keydown', onKeyDown)
+  }, [selectedHandle])
+
+  async function openProfile(handle: string) {
+    setSelectedHandle(handle)
+    setProfile(null)
+    setProfileError('')
+    setProfileLoading(true)
+
+    if (!supabase) {
+      setProfileError('The player directory is not configured.')
+      setProfileLoading(false)
+      return
+    }
+
+    const { data, error: invokeError } = await supabase.functions.invoke('player-directory', {
+      body: { mode: 'profile', username: handle },
+    })
+
+    if (selectedHandle !== handle) return
+    if (invokeError || !data?.profile) {
+      setProfileError(data?.error || invokeError?.message || 'Could not load this player profile.')
+    } else {
+      setProfile(data.profile as PublicProfile)
+    }
+    setProfileLoading(false)
+  }
+
+  return (
+    <main className="leaderboard-page">
+      <header className="leaderboard-header">
+        <div>
+          <p className="leaderboard-eyebrow">DIAMOND TYPE COMPETITION</p>
+          <h1>Leaderboards</h1>
+          <p>See how racers are doing across the game.</p>
+        </div>
+        <div className="leaderboard-note">
+          <strong>Fair racing</strong>
+          <span>Only saved race results count. Local CPU opponents do not add wins.</span>
+        </div>
+      </header>
+
+      <section className="leaderboard-panel">
+        <div className="leaderboard-toolbar">
+          <div>
+            <p className="leaderboard-eyebrow">PLAYER RANKINGS</p>
+            <h2>{SORT_OPTIONS.find((option) => option.value === sort)?.label}</h2>
+          </div>
+          <div className="leaderboard-tabs" role="group" aria-label="Leaderboard category">
+            {SORT_OPTIONS.map((option) => (
+              <button
+                type="button"
+                key={option.value}
+                className={sort === option.value ? 'selected' : ''}
+                aria-pressed={sort === option.value}
+                title={option.title}
+                onClick={() => setSort(option.value)}
+              >
+                {option.label}
+              </button>
+            ))}
+          </div>
+        </div>
+
+        <div className="leaderboard-table-wrap">
+          <div className="leaderboard-table-head" aria-hidden="true">
+            <span>Rank</span>
+            <span>Racer</span>
+            <span className="numeric">Races</span>
+            <span className="numeric">Average</span>
+            <span className="numeric">Top WPM</span>
+          </div>
+
+          {loading ? (
+            <p className="leaderboard-message">Loading saved player results…</p>
+          ) : error ? (
+            <div className="leaderboard-message error" role="alert">
+              <p>{error}</p>
+              <button type="button" onClick={() => setSort((value) => value)}>Try again</button>
+            </div>
+          ) : players.length === 0 ? (
+            <p className="leaderboard-message">No completed races are on the leaderboard yet. Finish a race to get started!</p>
+          ) : (
+            <ol className="leaderboard-rows">
+              {players.map((player) => (
+                <li key={player.username}>
+                  <button
+                    type="button"
+                    className={`leaderboard-row${player.is_current_user ? ' current-player' : ''}`}
+                    onClick={() => { void openProfile(player.username) }}
+                    aria-label={`Open ${player.display_name}'s public profile`}
+                  >
+                    <span className="leaderboard-rank">{player.rank === 1 ? '1' : number(player.rank)}</span>
+                    <span className="leaderboard-racer">
+                      <strong>{player.display_name || player.username}</strong>
+                      <small>@{player.username}{player.is_current_user ? ' · You' : ''}</small>
+                    </span>
+                    <span className="numeric">{number(player.races_completed)}</span>
+                    <span className="numeric">{Math.round(player.average_wpm)}</span>
+                    <span className="numeric">{Math.round(player.best_wpm)}</span>
+                  </button>
+                </li>
+              ))}
+            </ol>
+          )}
+        </div>
+        <p className="leaderboard-footnote">Choose a racer to view their public profile. Rankings refresh when you change categories.</p>
+      </section>
+
+      {selectedHandle && (
+        <div
+          className="player-profile-backdrop"
+          role="presentation"
+          onMouseDown={(event) => { if (event.target === event.currentTarget) setSelectedHandle(null) }}
+        >
+          <section className="player-profile-modal" role="dialog" aria-modal="true" aria-labelledby="player-profile-title">
+            <button type="button" className="player-profile-close" onClick={() => setSelectedHandle(null)} aria-label="Close player profile">×</button>
+            {profileLoading ? (
+              <p className="leaderboard-message">Loading player profile…</p>
+            ) : profileError ? (
+              <p className="leaderboard-message error" role="alert">{profileError}</p>
+            ) : profile ? (
+              <>
+                <p className="leaderboard-eyebrow">RACER PROFILE</p>
+                <h2 id="player-profile-title">{profile.display_name || profile.username}</h2>
+                <p className="player-profile-handle">@{profile.username}{profile.is_current_user ? ' · This is you' : ''}</p>
+                <div className="player-profile-stats">
+                  <div><span>RACES</span><strong>{number(profile.races_completed)}</strong></div>
+                  <div><span>WINS</span><strong>{number(profile.wins)}</strong></div>
+                  <div><span>AVERAGE WPM</span><strong>{Math.round(profile.average_wpm)}</strong></div>
+                  <div><span>TOP WPM</span><strong>{Math.round(profile.best_wpm)}</strong></div>
+                </div>
+                <div className="player-profile-car">
+                  <span>GARAGE</span>
+                  <strong>{number(profile.cars_owned)} {profile.cars_owned === 1 ? 'vehicle' : 'vehicles'}</strong>
+                  <small>Equipped: {carName(profile.equipped_car_id)}</small>
+                </div>
+              </>
+            ) : null}
+          </section>
+        </div>
+      )}
+    </main>
+  )
+}
