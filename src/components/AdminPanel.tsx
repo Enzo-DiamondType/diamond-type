@@ -68,26 +68,39 @@ export default function AdminPanel({ onOpenGarage }: { onOpenGarage: () => void 
   const enabledCars = useMemo(() => cars.filter((car) => car.is_enabled), [cars])
   const ownedTestCars = playerData?.cars.filter((car) => car.acquisition_source === 'test_pack').length ?? 0
 
-  const loadCatalog = useCallback(async () => {
-    try {
-      const data = await adminRequest<{ pack: Pack; items: TestCar[] }>('get_config')
-      setPack(data.pack)
-      setCars(data.items)
-    } catch (cause) {
-      setLoadError(cause instanceof Error ? cause.message : 'Could not load the Test Pack.')
-    } finally {
-      setLoading(false)
-    }
+  const fetchCatalog = useCallback(async () => {
+    return adminRequest<{ pack: Pack; items: TestCar[] }>('get_config')
   }, [])
 
   useEffect(() => {
-    void loadCatalog()
-  }, [loadCatalog])
+    let active = true
+    fetchCatalog()
+      .then((data) => {
+        if (!active) return
+        setPack(data.pack)
+        setCars(data.items)
+      })
+      .catch((cause: unknown) => {
+        if (active) setLoadError(cause instanceof Error ? cause.message : 'Could not load the Test Pack.')
+      })
+      .finally(() => {
+        if (active) setLoading(false)
+      })
+    return () => { active = false }
+  }, [fetchCatalog])
 
   function retryCatalog() {
     setLoading(true)
     setLoadError('')
-    void loadCatalog()
+    void fetchCatalog()
+      .then((data) => {
+        setPack(data.pack)
+        setCars(data.items)
+      })
+      .catch((cause: unknown) => {
+        setLoadError(cause instanceof Error ? cause.message : 'Could not load the Test Pack.')
+      })
+      .finally(() => setLoading(false))
   }
 
   async function grantCar(car: TestCar) {
