@@ -524,3 +524,43 @@ The image URLs are the exact external links supplied by the user. The admin UI i
 - Extended crate-admin with get_shop_catalog, buy_car, and sell_duplicate actions; deployed version 4 with JWT verification enabled. It also returns only the current user's own catalog metadata to signed-in users.
 - Verified the database currently has 3 enabled Shop collections and 6 enabled car listings, RLS is enabled on all 4 Shop tables, both RPCs are callable by service_role and not callable by authenticated, and the purchase/sale ledgers are empty at the time of verification.
 - No actual coins were spent or refunded while implementing or smoke-testing the Shop.
+
+## 21. Single Test Crate, leaderboard vehicles, public garage collections, and no vehicle resale — December 15, 2026
+
+This section supersedes the three-collection and duplicate-sale details in section 20.
+
+### One public Test Crate
+
+- Consolidated the public Shop into one active collection named **Test Crate**. The old Street Series, Velocity Series, and Apex Series pack records were removed after all six listings were moved to the single pack.
+- The six current prototype vehicles remain available with the existing fixed prices: Rightlane 25, Red Enzo 50, Solar W1 100, Aurora GT 200, Bugatti Chiron 400, and Golden LaFerrari 800 coins.
+- The player sees the complete contents and each exact fixed price before buying. The player chooses a specific vehicle and the server grants that exact car after checking the signed-in user's coin balance.
+- Admins can now change which existing catalog cars appear in the Test Crate (enabled/hidden) and adjust each fixed price from the Admin panel. Prices are validated server-side as whole coin amounts from 1 to 10,000.
+- The crate is not a randomized reward system. The Admin panel does not include pull-probability settings or forced random outcomes. Instead, the **Preview opening** action lets the admin pick a particular vehicle and inspect its visual reveal without spending coins, changing inventory, or granting a car.
+- Public purchase reveal animations are rarity-scaled: higher rarity tiers have longer and more elaborate effects. The admin preview uses the same rarity tiering.
+
+### Vehicle resale fully removed
+
+- The Garage no longer displays vehicle sale controls.
+- Removed public.sell_duplicate_shop_car, public.shop_sales, and shop_crate_items.sell_value_coins.
+- Removed the duplicate_sale transaction type from the player_coin_transactions allowed transaction types.
+- Removed the sell_duplicate action from crate-admin. No car can be sold back through the current application backend.
+- The prior sale ledger was empty and there were zero historical duplicate_sale coin transactions when these removals were applied.
+
+### Leaderboards and public player profiles
+
+- Leaderboard rows now include the currently equipped vehicle image alongside the player's display name.
+- The signed-in public profile lookup now returns the player's complete owned-vehicle collection with display name, rarity, image URL, collection label, and equipped status.
+- Clicking a leaderboard player opens a larger profile view with the equipped vehicle displayed prominently, player stats, and a collection grid sorted Common-to-rarest. Each card shows the vehicle image, rarity, collection, and Equipped label where applicable.
+- The player-directory Edge Function remains authenticated with JWT verification enabled; it returns only the requested public profile fields and public vehicle catalog metadata.
+
+### Admin panel and backend security
+
+- Admin Vehicle catalog editing retains display name, rarity, and HTTPS image URL editing.
+- Added the Public Shop Contents area to the Admin panel. It lists all current Test Crate vehicle options and lets an admin toggle whether a car is included and change its fixed coin price.
+- crate-admin version 5 is deployed with JWT verification enabled. It adds the authenticated update_shop_item admin action, and keeps catalog updates/grants behind the server-side administrator check.
+- player-directory version 2 is deployed with JWT verification enabled to supply equipped-car images and complete public collections.
+- The Shop tables retain RLS and client roles cannot directly read or alter the catalog or purchase ledger. Purchases continue through the authenticated Edge Function and service-role-only purchase_shop_car database function.
+- Applied migration 20261215201951_single_test_crate_no_vehicle_sales and 20261215202431_remove_vehicle_sale_transaction_type.
+- Verified that the database has exactly one enabled Shop pack (test-crate) and six enabled car listings; the old sale table and sale RPC no longer exist.
+- Verified the security advisor still shows the same two previously known warnings unrelated to these Shop/profile changes: equip_player_car is an ownership-checking SECURITY DEFINER function callable by authenticated users, and leaked-password protection is disabled. No auth or race configuration was changed.
+- No Shop purchase was made while implementing this update. The purchase and sale ledgers contained zero real purchases/sales at the time of verification.
