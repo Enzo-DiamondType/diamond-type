@@ -84,11 +84,46 @@ export function AuthProvider({ children }: { children: ReactNode }) {
 
       if (dataRequestId.current !== requestId) return
 
+      const baseCars = carsResult.data as PlayerCar[]
+      const hasTestCars = baseCars.some((car) => car.acquisition_source === 'test_pack')
+      let testMetadata = new Map<string, { name: string; rarity: string; image_url: string }>()
+
+      if (hasTestCars) {
+        try {
+          const { data: metadata, error: metadataError } = await supabase.functions.invoke('crate-admin', {
+            body: { action: 'get_owned_car_details' },
+          })
+          if (!metadataError && Array.isArray(metadata?.items)) {
+            testMetadata = new Map(
+              metadata.items.map((item: { car_id: string; name: string; rarity: string; image_url: string }) => [
+                item.car_id,
+                { name: item.name, rarity: item.rarity, image_url: item.image_url },
+              ]),
+            )
+          }
+        } catch (metadataError) {
+          console.warn('Could not refresh Test Pack vehicle details:', metadataError)
+        }
+      }
+
+      if (dataRequestId.current !== requestId) return
+
+      const cars = baseCars.map((car) => {
+        const metadata = testMetadata.get(car.car_id)
+        if (!metadata) return car
+        return {
+          ...car,
+          catalog_name: metadata.name,
+          catalog_rarity: metadata.rarity,
+          catalog_image_url: metadata.image_url,
+        }
+      })
+
       setPlayerData({
         profile: profileResult.data as ProfileRow,
         wallet: walletResult.data as WalletRow,
         stats: statsResult.data as StatsRow,
-        cars: carsResult.data as PlayerCar[],
+        cars,
       })
     } catch (cause) {
       if (dataRequestId.current !== requestId) return
