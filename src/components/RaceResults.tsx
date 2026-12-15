@@ -9,6 +9,7 @@ export type ResultRow = {
   timeMs: number
   errors: number | null
   filter?: string
+  carSrc?: string
 }
 
 type Props = {
@@ -97,7 +98,7 @@ export default function RaceResults({
                 </span>
                 <img
                   className="result-car"
-                  src={carSrc}
+                  src={row.carSrc || carSrc}
                   alt=""
                   draggable={false}
                   style={{ filter: row.filter }}
