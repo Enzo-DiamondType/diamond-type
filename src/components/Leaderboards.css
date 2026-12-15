@@ -46,3 +46,44 @@
 .player-profile-car strong{font-size:.9rem;color:var(--text)}
 .player-profile-car small{color:var(--muted);font-size:.72rem}
 @media(max-width:700px){.leaderboard-page{width:min(100% - 1rem,1120px);padding:1.3rem 0 3rem}.leaderboard-header{align-items:flex-start;flex-direction:column}.leaderboard-note{max-width:none;width:100%}.leaderboard-toolbar{align-items:flex-start;flex-direction:column;padding:1rem}.leaderboard-tabs{width:100%}.leaderboard-tabs button{flex:1;padding:.55rem .4rem;font-size:.7rem}.leaderboard-table-head,.leaderboard-row{padding-left:.8rem;padding-right:.8rem;gap:.45rem}}
+
+.leaderboard-racer{display:flex;align-items:center;gap:.7rem;min-width:0}
+.leaderboard-car-thumb{display:block;flex:none;width:76px;height:42px;object-fit:contain;filter:drop-shadow(0 4px 7px #0007)}
+.leaderboard-racer-copy{display:grid;gap:.16rem;min-width:0}
+.player-profile-modal{width:min(100%,820px);max-height:min(88vh,900px);overflow:auto}
+.player-profile-hero{display:flex;align-items:center;justify-content:space-between;gap:1.2rem;padding:.2rem 2.5rem 1rem 0}
+.player-profile-identity{min-width:0}
+.player-profile-equipped{display:grid;justify-items:center;gap:.24rem;flex:none;width:190px;padding:.5rem .7rem;border:1px solid #4cc9f044;border-radius:11px;background:#4cc9f00b}
+.player-profile-equipped img{width:100%;height:76px;object-fit:contain;filter:drop-shadow(0 7px 10px #0008)}
+.player-profile-equipped span{color:var(--diamond);font-size:.55rem;font-weight:850;letter-spacing:.14em}
+.player-profile-equipped strong{max-width:100%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;color:var(--text);font-size:.75rem}
+.player-profile-collection{margin-top:.8rem;padding-top:1rem;border-top:1px solid var(--border)}
+.player-profile-collection-heading{display:flex;align-items:end;justify-content:space-between;gap:1rem;margin-bottom:.8rem}
+.player-profile-collection-heading>div{display:grid;gap:.2rem}
+.player-profile-collection-heading span{color:var(--diamond);font-size:.62rem;font-weight:850;letter-spacing:.13em}
+.player-profile-collection-heading strong{color:var(--text);font-size:.85rem}
+.player-profile-collection-heading>small{color:var(--muted);font-size:.65rem}
+.player-profile-car-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(145px,1fr));gap:.65rem}
+.player-profile-car-card{min-width:0;overflow:hidden;border:1px solid var(--border);border-radius:10px;background:#0b122055}
+.player-profile-car-card.rarity-uncommon{border-color:#5dd39e66}
+.player-profile-car-card.rarity-rare{border-color:#55b9ff77}
+.player-profile-car-card.rarity-epic{border-color:#b66dff77}
+.player-profile-car-card.rarity-legendary{border-color:#f5b83d88}
+.player-profile-car-card.rarity-diamond{border-color:#4cc9f099}
+.player-profile-car-art{position:relative;display:grid;place-items:center;height:86px;padding:.5rem;background:linear-gradient(160deg,#ffffff08,#0b122022)}
+.player-profile-car-art img{width:100%;height:100%;object-fit:contain;filter:drop-shadow(0 5px 8px #0007)}
+.player-profile-car-art>span{color:var(--muted);font-size:1.5rem}
+.player-profile-car-art b{position:absolute;top:.35rem;right:.35rem;padding:.18rem .35rem;border-radius:4px;background:#4cc9f0;color:#07111f;font-size:.52rem;text-transform:uppercase}
+.player-profile-car-copy{display:grid;gap:.2rem;padding:.55rem .65rem}
+.player-profile-car-copy strong{overflow:hidden;text-overflow:ellipsis;white-space:nowrap;color:var(--text);font-size:.75rem}
+.player-profile-car-copy small{color:var(--diamond);font-size:.6rem;font-weight:800;text-transform:uppercase}
+.player-profile-car-copy span{color:var(--muted);font-size:.58rem}
+.player-profile-empty{padding:1rem;text-align:center;color:var(--muted);font-size:.75rem}
+@media(max-width:700px){
+  .leaderboard-car-thumb{width:58px;height:34px}
+  .player-profile-hero{align-items:flex-start;flex-direction:column;padding-right:0}
+  .player-profile-equipped{width:100%;grid-template-columns:86px 1fr;justify-items:start;align-items:center}
+  .player-profile-equipped img{grid-row:span 2;height:56px}
+  .player-profile-equipped span,.player-profile-equipped strong{align-self:end}
+  .player-profile-car-grid{grid-template-columns:repeat(2,minmax(0,1fr))}
+}
