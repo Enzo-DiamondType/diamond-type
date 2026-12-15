@@ -76,3 +76,50 @@
 @media(max-width:900px){.shop-crate-grid{grid-template-columns:1fr}.shop-crate-card{min-height:190px}.shop-crate-visual{min-height:190px;width:29%}}
 @media(max-width:650px){.shop-page{width:min(100% - 1rem,1160px);padding:1.3rem 0 3rem}.shop-header{align-items:flex-start;flex-direction:column}.shop-wallet{width:100%}.shop-promise{align-items:flex-start}.shop-promise-tag{align-self:flex-start;margin-left:auto}.shop-section-heading,.shop-detail-heading{align-items:flex-start;flex-direction:column}.shop-collection-detail{padding:.85rem}.shop-vehicle-grid{grid-template-columns:repeat(2,minmax(0,1fr));gap:.55rem}.shop-vehicle-art{height:105px;padding:.6rem}.shop-vehicle-copy{padding:.65rem}.shop-vehicle-copy h3{font-size:.86rem}.shop-vehicle-meta{align-items:flex-start;flex-direction:column}.shop-buy-button{font-size:.62rem;padding:.56rem .4rem}.shop-crate-card{min-height:175px}.shop-crate-visual{min-height:175px;min-width:78px}.shop-crate-copy{padding:.85rem .7rem}.shop-crate-footer{align-items:flex-start;flex-direction:column}.shop-crate-footer button{width:100%}.shop-reveal-actions{width:100%;flex-direction:column}.shop-reveal-actions button{width:100%}}
 @media(prefers-reduced-motion:reduce){.shop-crate-box,.shop-reveal,.shop-reveal-art img{animation:none!important}.shop-crate-card,.shop-vehicle-card,.shop-vehicle-art>img{transition:none!important}}
+
+.shop-main-crate{--crate-accent:#4cc9f0;display:grid;grid-template-columns:minmax(240px,38%) 1fr;align-items:center;gap:1.1rem;overflow:hidden;min-height:300px;padding:1.5rem 1.8rem;margin:0 0 1.2rem;border:1px solid #4cc9f044;border-radius:18px;background:radial-gradient(ellipse at 18% 50%,#4cc9f01d,transparent 42%),linear-gradient(112deg,#172942,#111b2c 70%,#121c2b)}
+.shop-main-crate-art{position:relative;display:grid;place-items:center;min-height:250px;overflow:hidden}
+.shop-main-crate-aura{position:absolute;width:210px;height:210px;border-radius:50%;background:#4cc9f033;filter:blur(40px);animation:test-crate-aura 3.5s ease-in-out infinite}
+.shop-main-crate-ring{position:absolute;border:1px solid #4cc9f04a;border-radius:50%;transform:rotate(-25deg)}
+.shop-main-crate-ring.ring-a{width:235px;height:75px;animation:test-crate-orbit 12s linear infinite}
+.shop-main-crate-ring.ring-b{width:205px;height:110px;transform:rotate(52deg);animation:test-crate-orbit 16s linear infinite reverse}
+.shop-main-crate-box{position:relative;z-index:1;display:grid;place-items:center;width:132px;height:132px;border:2px solid #72dfff;border-radius:13px;background:linear-gradient(145deg,#255078,#14253c 68%);box-shadow:0 20px 35px #0007,0 0 32px #4cc9f055;transform:perspective(350px) rotateY(-9deg) rotateX(5deg);animation:test-crate-float 4s ease-in-out infinite}
+.shop-main-crate-lid{position:absolute;top:-17px;left:-8px;right:-8px;height:22px;border:2px solid #72dfff;border-radius:7px;background:linear-gradient(90deg,#2f7297,#193b5e)}
+.shop-main-crate-diamond{position:relative;z-index:1;color:#a4efff;font-size:3.3rem;text-shadow:0 0 22px #4cc9f0}
+.shop-main-crate-brand{position:absolute;bottom:12px;color:#95e9ff;font-size:.55rem;font-weight:900;letter-spacing:.18em}
+.shop-main-crate-spark{position:absolute;z-index:2;color:#b5f3ff;text-shadow:0 0 14px #4cc9f0;animation:test-crate-spark 2.2s ease-in-out infinite}
+.shop-main-crate-spark.spark-a{top:24%;left:25%;font-size:1.3rem}.shop-main-crate-spark.spark-b{right:21%;bottom:22%;font-size:1rem;animation-delay:.8s}
+.shop-main-crate-copy{max-width:680px}.shop-main-crate-copy h2{margin:.25rem 0 .6rem;color:var(--text);font-size:clamp(1.8rem,4vw,2.5rem);letter-spacing:-.045em}
+.shop-main-crate-copy>p:not(.shop-eyebrow){max-width:600px;margin:0;color:var(--muted);font-size:.8rem;line-height:1.65}
+.shop-main-crate-stats{display:flex;flex-wrap:wrap;gap:1.5rem;margin:1.2rem 0 .8rem}
+.shop-main-crate-stats>div{display:grid;gap:.15rem}.shop-main-crate-stats strong{color:var(--text);font-size:1rem;font-variant-numeric:tabular-nums}.shop-main-crate-stats span{color:var(--muted);font-size:.53rem;font-weight:850;letter-spacing:.12em}
+.shop-main-crate-caption{color:#86dced;font-size:.62rem;font-weight:800;letter-spacing:.08em;text-transform:uppercase}
+.shop-single-crate .shop-collection-detail{margin-top:1.6rem}
+.shop-empty-collection{padding:2rem;text-align:center;color:var(--muted);font-size:.78rem}
+.shop-reveal{--open-duration:.8s}
+.shop-reveal.rarity-common{--open-duration:.62s}
+.shop-reveal.rarity-uncommon{--open-duration:.82s}
+.shop-reveal.rarity-rare{--open-duration:1.08s}
+.shop-reveal.rarity-epic{--open-duration:1.38s}
+.shop-reveal.rarity-legendary{--open-duration:1.72s}
+.shop-reveal.rarity-diamond{--open-duration:2.15s}
+.shop-reveal-opening-scene{position:relative;display:grid;place-items:center;width:100%;height:195px;margin:.35rem 0 .3rem;overflow:hidden}
+.shop-reveal-opening-scene:before{content:'';position:absolute;width:210px;height:110px;border-radius:50%;background:var(--rarity-glow,#4cc9f033);filter:blur(30px);animation:shop-opening-aura var(--open-duration) ease-out both}
+.shop-reveal-crate-lid{position:absolute;z-index:2;top:35px;width:116px;height:22px;border:2px solid var(--rarity-border,#4cc9f0);border-radius:6px;background:#23364e;box-shadow:0 0 20px var(--rarity-glow,#4cc9f022);animation:shop-opening-lid var(--open-duration) cubic-bezier(.2,.8,.2,1) both;transform-origin:15% 100%}
+.shop-reveal-crate-gem{position:absolute;z-index:1;top:68px;color:var(--rarity-color,#a4efff);font-size:2.4rem;text-shadow:0 0 22px var(--rarity-glow,#4cc9f044);animation:shop-opening-flash var(--open-duration) ease-out both}
+.shop-reveal-burst{position:absolute;width:65px;height:65px;border:2px solid var(--rarity-border,#4cc9f0);border-radius:50%;opacity:0;animation:shop-opening-burst var(--open-duration) ease-out both}
+.shop-reveal-opening-scene>img{position:relative;z-index:3;max-width:90%;max-height:130px;object-fit:contain;filter:drop-shadow(0 16px 22px #000b);opacity:0;animation:shop-opening-car var(--open-duration) cubic-bezier(.16,.88,.3,1.15) both}
+.shop-reveal.rarity-legendary .shop-reveal-burst,.shop-reveal.rarity-diamond .shop-reveal-burst{box-shadow:0 0 36px var(--rarity-glow,#4cc9f0),inset 0 0 24px var(--rarity-glow,#4cc9f0)}
+.shop-reveal.rarity-diamond .shop-reveal-opening-scene:after{content:'✦  ✧  ◆  ✦  ✧';position:absolute;inset:12px;display:grid;place-items:center;color:#a9f5ff;font-size:1.2rem;letter-spacing:1.1rem;text-shadow:0 0 16px #4cc9f0;opacity:0;animation:shop-diamond-sparkles 2.15s ease-out both}
+@keyframes test-crate-float{0%,100%{transform:perspective(350px) rotateY(-9deg) rotateX(5deg) translateY(0)}50%{transform:perspective(350px) rotateY(-9deg) rotateX(5deg) translateY(-8px)}}
+@keyframes test-crate-aura{0%,100%{opacity:.5;transform:scale(.94)}50%{opacity:1;transform:scale(1.1)}}
+@keyframes test-crate-orbit{to{transform:rotate(335deg)}}
+@keyframes test-crate-spark{0%,100%{opacity:.3;transform:scale(.8)}50%{opacity:1;transform:scale(1.25)}}
+@keyframes shop-opening-lid{0%,25%{transform:translateY(0) rotate(0);opacity:1}60%,100%{transform:translate(-38px,-45px) rotate(-34deg);opacity:0}}
+@keyframes shop-opening-flash{0%,30%{opacity:.1;transform:scale(.45)}48%{opacity:1;transform:scale(1.4)}75%,100%{opacity:0;transform:scale(2.1)}}
+@keyframes shop-opening-burst{0%,35%{opacity:0;transform:scale(.2)}55%{opacity:.9;transform:scale(1.8)}100%{opacity:0;transform:scale(2.8)}}
+@keyframes shop-opening-car{0%,42%{opacity:0;transform:translateY(36px) scale(.45) rotate(-6deg)}70%{opacity:1;transform:translateY(-5px) scale(1.08) rotate(1deg)}85%,100%{opacity:1;transform:translateY(0) scale(1) rotate(0)}}
+@keyframes shop-opening-aura{0%,35%{opacity:.08;transform:scale(.5)}70%{opacity:.9;transform:scale(1.3)}100%{opacity:.25;transform:scale(1)}}
+@keyframes shop-diamond-sparkles{0%,55%{opacity:0;transform:scale(.5) rotate(-12deg)}76%{opacity:1;transform:scale(1.25) rotate(8deg)}100%{opacity:0;transform:scale(1.6) rotate(15deg)}}
+@media(max-width:750px){.shop-main-crate{grid-template-columns:1fr;padding:1rem}.shop-main-crate-art{min-height:205px}.shop-main-crate-stats{gap:1rem}}
+@media(prefers-reduced-motion:reduce){.shop-main-crate-box,.shop-main-crate-aura,.shop-main-crate-ring,.shop-main-crate-spark,.shop-reveal-opening-scene *,.shop-reveal-opening-scene:before,.shop-reveal-opening-scene:after{animation:none!important;transition:none!important}.shop-reveal-opening-scene>img{opacity:1}}
