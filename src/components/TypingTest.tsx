@@ -103,6 +103,7 @@ function Lane({ racer }: { racer: Racer }) {
 export default function TypingTest() {
   const { refreshPlayerData: refreshData, playerData } = useAuth()
   const [averageWpm, setAverageWpm] = useState(() => Number(playerData?.stats.average_wpm ?? 45))
+  const [matchmakingWpm, setMatchmakingWpm] = useState(() => Number(playerData?.stats.average_wpm ?? 45))
   const [speedZone, setSpeedZone] = useState<string | null>(null)
   const [passage, setPassage] = useState<Passage>(() => choosePassage(Number(playerData?.stats.average_wpm ?? 45)))
   const [bots, setBots] = useState(() =>
@@ -137,6 +138,7 @@ export default function TypingTest() {
     const nextPassage = choosePassage(nextAverage)
 
     setAverageWpm(nextAverage)
+    setMatchmakingWpm(nextAverage)
     setSpeedZone(null)
     setPassage(nextPassage)
     setBots(createBots(nextAverage, nextPassage.text.length))
@@ -225,6 +227,7 @@ export default function TypingTest() {
           const time = performance.now()
 
           setAverageWpm(serverAverage)
+          setMatchmakingWpm(matchmakingWpm)
           setSpeedZone(typeof data.speed_zone === 'string' ? data.speed_zone : null)
           setPassage(serverPassage)
           setBots(nextBots)
@@ -478,7 +481,7 @@ export default function TypingTest() {
 
       <p className="race-hint">
         Target race: about 25 seconds · Speed zone: {speedZone ?? 'Calculating…'} ·
-        Matchmaking average: {Math.round(averageWpm || currentAverageWpm)} WPM
+        Rolling average: {Math.round(averageWpm || currentAverageWpm)} WPM · Matchmaking speed: {Math.round(matchmakingWpm)} WPM
       </p>
     </section>
   )
