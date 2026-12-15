@@ -10,34 +10,38 @@ import { useAuth } from './auth/useAuth'
 import { supabase } from './lib/supabase'
 
 type AppPage = 'garage' | 'race' | 'leaderboards' | 'admin'
+type AdminStatus = { userId: string; isAdmin: boolean }
 
 export default function App() {
   const [page, setPage] = useState<AppPage>('garage')
   const [settingsOpen, setSettingsOpen] = useState(false)
-  const [isAdmin, setIsAdmin] = useState(false)
+  const [adminStatus, setAdminStatus] = useState<AdminStatus | null>(null)
   const { loading, user, passwordRecovery, finishPasswordRecovery } = useAuth()
 
   useEffect(() => {
     let cancelled = false
-    setIsAdmin(false)
+    const currentUserId = user?.id
+    if (!currentUserId || !supabase) return
 
-    if (!user || !supabase) return
-
-    void supabase.functions.invoke('crate-admin', {
-      body: { action: 'whoami' },
-    }).then(({ data, error }) => {
-      if (cancelled) return
-      setIsAdmin(!error && data?.is_admin === true)
-    }).catch(() => {
-      if (!cancelled) setIsAdmin(false)
-    })
+    void (async () => {
+      try {
+        const { data, error } = await supabase.functions.invoke('crate-admin', {
+          body: { action: 'whoami' },
+        })
+        if (cancelled) return
+        setAdminStatus({
+          userId: currentUserId,
+          isAdmin: !error && data?.is_admin === true,
+        })
+      } catch {
+        if (!cancelled) setAdminStatus({ userId: currentUserId, isAdmin: false })
+      }
+    })()
 
     return () => { cancelled = true }
-  }, [user?.id])
+  }, [user])
 
-  useEffect(() => {
-    if (!isAdmin && page === 'admin') setPage('garage')
-  }, [isAdmin, page])
+  const isAdmin = Boolean(user && adminStatus?.userId === user.id && adminStatus.isAdmin)
 
   if (loading) {
     return <div className="app-loading">Loading Diamond Type…</div>
@@ -55,8 +59,6 @@ export default function App() {
     )
   }
 
-  // A valid session is required to enter any game page. Signing out returns
-  // here automatically when Supabase emits the SIGNED_OUT auth event.
   if (!user) {
     return <AuthPage onBack={() => setPage('garage')} />
   }
