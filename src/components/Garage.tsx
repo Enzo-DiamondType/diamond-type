@@ -15,6 +15,7 @@ function getCarInfo(car: PlayerCar): CarInfo {
   if (known) {
     return {
       ...known,
+      pack: car.acquisition_source === 'shop' ? 'Shop' : known.pack,
       name: car.catalog_name || known.name,
       rarity: car.catalog_rarity || known.rarity,
       image: car.catalog_image_url || known.image,
