@@ -55,8 +55,8 @@ export default function Shop({ onOpenGarage }: { onOpenGarage: () => void }) {
   const [packs, setPacks] = useState<ShopPack[]>([])
   const [items, setItems] = useState<ShopItem[]>([])
   const [selectedPackId, setSelectedPackId] = useState('')
-  const [loading, setLoading] = useState(true)
-  const [loadError, setLoadError] = useState('')
+  const [loading, setLoading] = useState(Boolean(supabase))
+  const [loadError, setLoadError] = useState(() => supabase ? '' : 'The Shop service is not configured.')
   const [buyingItemId, setBuyingItemId] = useState<string | null>(null)
   const [purchaseError, setPurchaseError] = useState('')
   const [purchaseResult, setPurchaseResult] = useState<PurchaseResult | null>(null)
@@ -64,11 +64,7 @@ export default function Shop({ onOpenGarage }: { onOpenGarage: () => void }) {
 
   useEffect(() => {
     let active = true
-    if (!supabase) {
-      setLoadError('The Shop service is not configured.')
-      setLoading(false)
-      return
-    }
+    if (!supabase) return
 
     void (async () => {
       try {
