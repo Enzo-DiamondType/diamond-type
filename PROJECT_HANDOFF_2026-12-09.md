@@ -394,8 +394,8 @@ Implemented on `development` and deployed to Supabase:
 
 ### Validation and deployment record
 
-- Latest checked implementation commit before this documentation update: `71e715c538abce12a42cea4ec935878054f43086`.
-- GitHub Actions run `49607974429` completed successfully on that commit. Dependency installation, TypeScript/Vite build, and ESLint all passed. The final handoff-only documentation commit should also be allowed to complete its normal workflow.
+- Latest checked implementation commit before this documentation update: `0e664bdd55ebbf0887ab4455e4dc071c82f53904`.
+- GitHub Actions run `49607974429` completed successfully on `71e715c538abce12a42cea4ec935878054f43086`, and run `49608291935` completed successfully on the latest implementation commit `0e664bdd55ebbf0887ab4455e4dc071c82f53904`. Dependency installation, TypeScript/Vite build, and ESLint all passed on both commits. The final handoff-only documentation commit should also be allowed to complete its normal workflow.
 - Supabase reported `player-directory` ACTIVE version 1 with `verify_jwt=true`, and `start-race` ACTIVE version 5 with `verify_jwt=true`.
 - The Supabase project status endpoint reported `ACTIVE_HEALTHY`. However, connected database table/migration inspection failed with database password-authentication errors, while the separate security/performance/health issue checks reported their check status as unavailable because the project was hibernated. These management responses are inconsistent, so a fresh database advisor audit is not confirmed. No database migration, table change, or destructive SQL was attempted in this sprint.
 - No signed-in browser end-to-end test was performed by the assistant. The new leaderboard/profile views, updated passage assignment, and longer-passage scrolling must be tested in the development preview by the user.
@@ -417,4 +417,5 @@ The development branch now includes the original account/Garage/race work, secur
 - Added a shared `getFunctionErrorMessage` helper that reads the JSON error response from Supabase Edge Functions when available. Race start, race submission, leaderboard loading, and player profile loading can now show useful backend messages instead of only a generic non-2xx error.
 - Corrected the race-start error overlay so its retry button receives pointer input and is usable.
 - Improved leaderboard network-error handling, stale profile request protection, keyboard dismissal, and dialog accessibility.
+- The race hint now distinguishes the raw rolling WPM average from the anti-sandbag-adjusted matchmaking speed used to assign the player's speed zone.
 - The follow-up implementation commits also passed the GitHub Actions build and lint workflow.
