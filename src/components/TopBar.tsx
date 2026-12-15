@@ -2,7 +2,7 @@ import { useState } from 'react'
 import { useAuth } from '../auth/useAuth'
 import './TopBar.css'
 
-type AppPage = 'garage' | 'race'
+type AppPage = 'garage' | 'race' | 'leaderboards'
 
 type Props = {
   activePage: AppPage
@@ -53,8 +53,15 @@ export default function TopBar({ activePage, onNavigate, onSettingsClick }: Prop
           >
             Race
           </button>
-          <button type="button" className="nav-btn" disabled title="Coming soon">Shop</button>
-          <button type="button" className="nav-btn" disabled title="Coming soon">Leaderboards</button>
+          <button type="button" className="nav-btn" disabled title="Crate catalog is still being prepared">Shop</button>
+          <button
+            type="button"
+            className={activePage === 'leaderboards' ? 'nav-btn active' : 'nav-btn'}
+            aria-current={activePage === 'leaderboards' ? 'page' : undefined}
+            onClick={() => onNavigate('leaderboards')}
+          >
+            Leaderboards
+          </button>
         </nav>
 
         <div className="topbar-actions">
