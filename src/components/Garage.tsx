@@ -1,20 +1,9 @@
 import { useMemo, useState } from 'react'
 import { supabase } from '../lib/supabase'
 import { useAuth, type PlayerCar } from '../auth/useAuth'
+import { CAR_CATALOG, RARITY_ORDER, type CarInfo } from '../data/carCatalog'
 import './Garage.css'
 
-type CarInfo = {
-  name: string
-  rarity: string
-  pack: string
-  image?: string
-}
-
-const CAR_CATALOG: Record<string, CarInfo> = {
-  starter: { name: 'Starter', rarity: 'Common', pack: 'Miscellaneous', image: '/cars/starter.png' },
-}
-
-const RARITY_ORDER = ['Common', 'Uncommon', 'Rare', 'Epic', 'Legendary', 'Diamond', 'Admin', 'Event-win-only']
 
 function formatNumber(value: number) {
   return new Intl.NumberFormat().format(Number(value) || 0)
@@ -118,7 +107,7 @@ export default function Garage() {
         <div className="garage-feature-copy">
           <p className="garage-eyebrow">CURRENTLY EQUIPPED</p>
           <h2>{equippedInfo?.name || 'No vehicle equipped'}</h2>
-          <span className="garage-rarity common">{equippedInfo?.rarity || '—'}</span>
+          <span className={`garage-rarity rarity-${equippedInfo?.rarity.toLowerCase().replace(/[^a-z0-9]+/g, '-') || 'common'}`}>{equippedInfo?.rarity || '—'}</span>
           <p>Cosmetic vehicle. Every car races on equal terms.</p>
         </div>
         <div className="garage-feature-art">
