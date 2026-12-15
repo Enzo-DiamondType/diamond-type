@@ -419,3 +419,70 @@ The development branch now includes the original account/Garage/race work, secur
 - Improved leaderboard network-error handling, stale profile request protection, keyboard dismissal, and dialog accessibility.
 - The race hint now distinguishes the raw rolling WPM average from the anti-sandbag-adjusted matchmaking speed used to assign the player's speed zone.
 - The follow-up implementation commits also passed the GitHub Actions build and lint workflow.
+
+## 19. Admin-only Test Pack prototype — December 15, 2026
+
+### Admin identity and visibility
+
+- Added the existing permanent account handle `@enzo` to `public.admin_users` with the `admin` role. This is the existing account, not a newly created login.
+- Added the authenticated `crate-admin` Edge Function. It is deployed as version 2 with JWT verification enabled. The function verifies the signed-in user, checks the server-side `admin_users` table, and only returns the admin catalog or permits catalog edits/grants to approved administrators.
+- The navigation shows the Admin entry only after the signed-in user's admin check succeeds. The App route also renders the admin panel only when that server check confirms the current account.
+- Ordinary authenticated clients cannot SELECT the admin table, pack table, item table, or test grant ledger. Those tables have RLS enabled, deny policies for client roles, and service-role-only table privileges.
+- The `get_owned_car_details` action is deliberately narrower than the admin catalog: it returns metadata only for Test Pack cars already present in the current signed-in user's own Garage. It does not reveal the hidden pack to ordinary users.
+
+### Test Pack catalog
+
+The seeded pack is named **Test Pack**:
+- Admin-only and test-only.
+- Free, with `price_coins = 0` enforced by a database check.
+- Six seeded vehicle records, each with a stable car ID, name, rarity, image URL, enabled flag, and sort order.
+
+| Car ID | Display name | Initial rarity |
+|---|---|---|
+| `test_reverse_runner` | Rightlane | Common |
+| `test_red_enzo` | Red Enzo | Uncommon |
+| `test_yellow_w1` | Solar W1 | Rare |
+| `test_aqua_gt` | Aurora GT | Epic |
+| `test_bugatti_chiron` | Bugatti Chiron | Legendary |
+| `test_golden_laferrari` | Golden LaFerrari | Diamond |
+
+The image URLs are the exact external links supplied by the user. The admin UI includes a fallback symbol if one of those external images cannot load.
+
+### Admin panel and Garage integration
+
+- Added a responsive admin page with a Test Pack catalog, rarity-colored car cards, and a test inventory panel.
+- Added rarity-specific color variables for Common, Uncommon, Rare, Epic, Legendary, Diamond, Admin, and Event-win-only.
+- Admins can edit a Test Pack car's display name and rarity. The updated database metadata is fetched for cars already owned by the current user and displayed in the Garage, so edits are not limited to the admin preview.
+- Added a polished vehicle reveal animation after a direct test grant.
+- The **Add to Garage** action gives the exact selected car to the signed-in administrator's Garage. It does not spend coins, alter race rewards, or randomly select a different vehicle.
+- Test grants are audited in `public.crate_test_grants`. Each request is idempotent using a per-user request ID. The UI retains the request ID after a network failure so a retry does not accidentally create a second grant.
+
+### Economy / chance mechanics intentionally excluded from this prototype
+
+- No random crate opening or randomized reward selection is enabled.
+- No rarity odds, probability sliders, chance boosters, or randomized loot-box mechanics are enabled.
+- No coins or other currency are spent or awarded by Test Pack actions.
+- This first prototype is a deterministic admin vehicle catalog and inventory test tool. The database migration that initially created a temporary chance simulator was followed by a cleanup migration that dropped its opening table, odds column, and random-open RPC. The current schema contains only direct test grants.
+
+### Backend and permission validation
+
+- Database migration `20261215181920_admin_test_pack_prototype` created the admin and Test Pack catalog tables.
+- Database migration `20261215182027_replace_test_open_with_deterministic_grants` removed the temporary randomized simulator and installed the deterministic grant ledger/RPC.
+- Verified the existing `@enzo` account has one admin record, the Test Pack has six enabled vehicles, the pack price is zero, and the test-grant ledger has zero rows before the user begins testing.
+- Verified RLS is enabled on all four new admin/catalog/grant tables.
+- Verified `authenticated` cannot read the crate catalog or admin table and cannot execute `grant_admin_test_car`; `service_role` can execute the grant function.
+- Ran a rollback-only grant smoke test against the selected Red Enzo record. The function returned the correct car ID, name, rarity, and image URL; the surrounding transaction was rolled back, so no car was added to the account during the smoke test.
+- Deployed `crate-admin` version 2 with JWT verification enabled and verified its deployed file content exactly matches the GitHub `development` source.
+- The latest implementation commit `648e258930cfbeec6594e69c33d7feb5eebe4f46` passed GitHub Actions run `49615408963`; dependency installation, TypeScript/Vite build, and ESLint all succeeded.
+
+### PostgREST and Auth health investigation
+
+- Supabase project status reports `ACTIVE_HEALTHY`.
+- The sampled `postgrest_logs` window contained 49 entries and zero messages containing `error` or `fatal`. PostgREST logged a successful database connection and successful schema cache load.
+- The sampled `auth_logs` window contained 41 entries and zero messages containing `error` or `fatal`. GoTrue logged successful migrations and startup.
+- The health investigation did not find evidence of a current Auth or PostgREST outage. No service restart, JWT configuration change, database password change, or API key rotation was performed.
+- Security Advisor still reports two pre-existing warnings: leaked-password protection is disabled, and the signed-in user role can call the ownership-checking `equip_player_car` SECURITY DEFINER function. These are separate from the new Test Pack tables/RPC; review them deliberately rather than changing authentication or car-equipping behavior during the crate prototype.
+
+### User testing still required
+
+The assistant has not performed a signed-in browser test using the user's actual session. The user should open the development preview, sign in with the existing account, confirm the Admin navigation appears, edit a car's name/rarity, grant a selected car, and verify that the updated metadata appears in Garage and can be equipped. No test car has been granted to the user's Garage yet.
