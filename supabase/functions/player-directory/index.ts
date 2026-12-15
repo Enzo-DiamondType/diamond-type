@@ -25,9 +25,9 @@ function formatCarName(carId: string) {
   return carId.replace(/[-_]/g, " ").replace(/\b\w/g, (letter) => letter.toUpperCase());
 }
 
-function packName(source: string) {
+function packName(source: string, shopPackName?: string) {
   if (source === "starter") return "Miscellaneous";
-  if (source === "shop") return "Test Crate";
+  if (source === "shop") return shopPackName ?? "Shop";
   if (source === "test_pack") return "Test Pack";
   return source.replace(/[-_]/g, " ").replace(/\b\w/g, (letter) => letter.toUpperCase());
 }
@@ -162,7 +162,7 @@ Deno.serve(async (req: Request) => {
 
     const [{ data: stats, error: statsError }, { data: cars, error: carsError }] = await Promise.all([
       admin.from("player_stats").select("races_completed, wins, average_wpm, best_wpm").eq("user_id", profile.id).maybeSingle(),
-      admin.from("player_cars").select("car_id, acquisition_source, is_equipped, acquired_at").eq("user_id", profile.id).order("acquired_at", { ascending: true }),
+      admin.from("player_cars").select("id, car_id, acquisition_source, is_equipped, acquired_at").eq("user_id", profile.id).order("acquired_at", { ascending: true }),
     ]);
 
     if (statsError || carsError) {
@@ -171,6 +171,50 @@ Deno.serve(async (req: Request) => {
     }
 
     const ownedRows = cars ?? [];
+    const shopOwnedIds = ownedRows.filter((car) => car.acquisition_source === "shop").map((car) => car.id);
+    const shopPackByPlayerCarId = new Map<string, string>();
+    if (shopOwnedIds.length > 0) {
+      const { data: purchases, error: purchasesError } = await admin
+        .from("shop_purchases")
+        .select("player_car_id, shop_item_id")
+        .eq("user_id", profile.id)
+        .in("player_car_id", shopOwnedIds);
+
+      if (purchasesError) {
+        console.error("Public profile Shop purchase lookup failed:", purchasesError.message);
+        return json({ error: "That player's collection labels could not be loaded." }, 500);
+      }
+
+      const purchaseRows = purchases ?? [];
+      const shopItemIds = [...new Set(purchaseRows.map((purchase) => purchase.shop_item_id))];
+      const { data: listings, error: listingsError } = shopItemIds.length > 0
+        ? await admin.from("shop_crate_items").select("id, pack_id").in("id", shopItemIds)
+        : { data: [], error: null };
+
+      if (listingsError) {
+        console.error("Public profile Shop listing lookup failed:", listingsError.message);
+        return json({ error: "That player's collection labels could not be loaded." }, 500);
+      }
+
+      const listingById = new Map((listings ?? []).map((listing) => [listing.id, listing]));
+      const packIds = [...new Set((listings ?? []).map((listing) => listing.pack_id))];
+      const { data: packs, error: packsError } = packIds.length > 0
+        ? await admin.from("shop_crate_packs").select("id, name").in("id", packIds)
+        : { data: [], error: null };
+
+      if (packsError) {
+        console.error("Public profile Shop pack lookup failed:", packsError.message);
+        return json({ error: "That player's collection labels could not be loaded." }, 500);
+      }
+
+      const packNameById = new Map((packs ?? []).map((pack) => [pack.id, pack.name]));
+      for (const purchase of purchaseRows) {
+        const listing = listingById.get(purchase.shop_item_id);
+        const name = listing ? packNameById.get(listing.pack_id) : null;
+        if (name) shopPackByPlayerCarId.set(purchase.player_car_id, name);
+      }
+    }
+
     let carById: Map<string, { name: string; rarity: string; image_url: string }>;
     try {
       carById = await getCarCatalog(admin, ownedRows.map((car) => car.car_id));
@@ -186,7 +230,7 @@ Deno.serve(async (req: Request) => {
         name: car.car_id === "starter" ? "Starter" : (vehicle?.name ?? formatCarName(car.car_id)),
         rarity: car.car_id === "starter" ? "Common" : (vehicle?.rarity ?? "Unassigned"),
         image_url: car.car_id === "starter" ? "/cars/starter.png" : (vehicle?.image_url ?? null),
-        pack: packName(car.acquisition_source),
+        pack: packName(car.acquisition_source, shopPackByPlayerCarId.get(car.id)),
         is_equipped: car.is_equipped,
       };
     });

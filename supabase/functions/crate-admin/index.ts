@@ -42,6 +42,7 @@ Deno.serve(async (req: Request) => {
     rarity?: unknown;
     image_url?: unknown;
     shop_item_id?: unknown;
+    player_car_id?: unknown;
     request_id?: unknown;
     is_enabled?: unknown;
     price_coins?: unknown;
@@ -75,29 +76,80 @@ Deno.serve(async (req: Request) => {
   if (body.action === "get_owned_car_details") {
     const { data: ownedCars, error: ownedError } = await admin
       .from("player_cars")
-      .select("car_id")
+      .select("id, car_id, acquisition_source")
       .eq("user_id", authData.user.id)
       .in("acquisition_source", ["test_pack", "shop"]);
 
     if (ownedError) {
-      console.error("Owned test car lookup failed:", ownedError.message);
-      return json({ error: "Your Test Pack vehicle details could not be loaded." }, 500);
+      console.error("Owned car lookup failed:", ownedError.message);
+      return json({ error: "Your vehicle details could not be loaded." }, 500);
     }
 
-    const ownedIds = (ownedCars ?? []).map((car) => car.car_id);
-    if (ownedIds.length === 0) return json({ items: [] });
+    const ownedRows = ownedCars ?? [];
+    if (ownedRows.length === 0) return json({ items: [] });
 
-    const { data: items, error: itemsError } = await admin
-      .from("crate_items")
-      .select("car_id, name, rarity, image_url")
-      .in("car_id", ownedIds);
+    const playerCarIds = ownedRows.map((car) => car.id);
+    const carIds = [...new Set(ownedRows.map((car) => car.car_id))];
 
-    if (itemsError) {
-      console.error("Owned test car metadata lookup failed:", itemsError.message);
-      return json({ error: "Your Test Pack vehicle details could not be loaded." }, 500);
+    const [{ data: catalogCars, error: catalogError }, { data: purchases, error: purchasesError }] = await Promise.all([
+      admin.from("crate_items").select("car_id, name, rarity, image_url").in("car_id", carIds),
+      admin.from("shop_purchases").select("player_car_id, shop_item_id").eq("user_id", authData.user.id).in("player_car_id", playerCarIds),
+    ]);
+
+    if (catalogError || purchasesError) {
+      console.error("Owned car metadata lookup failed:", catalogError?.message ?? purchasesError?.message);
+      return json({ error: "Your vehicle details could not be loaded." }, 500);
     }
 
-    return json({ items: items ?? [] });
+    const purchaseRows = purchases ?? [];
+    const shopItemIds = [...new Set(purchaseRows.map((purchase) => purchase.shop_item_id))];
+    const { data: shopListings, error: listingsError } = shopItemIds.length > 0
+      ? await admin.from("shop_crate_items").select("id, pack_id, sell_value_coins").in("id", shopItemIds)
+      : { data: [], error: null };
+
+    if (listingsError) {
+      console.error("Owned Shop listing lookup failed:", listingsError.message);
+      return json({ error: "Your vehicle resale details could not be loaded." }, 500);
+    }
+
+    const listingRows = shopListings ?? [];
+    const packIds = [...new Set(listingRows.map((listing) => listing.pack_id))];
+    const { data: shopPacks, error: packsError } = packIds.length > 0
+      ? await admin.from("shop_crate_packs").select("id, name").in("id", packIds)
+      : { data: [], error: null };
+
+    if (packsError) {
+      console.error("Owned Shop pack lookup failed:", packsError.message);
+      return json({ error: "Your vehicle collection labels could not be loaded." }, 500);
+    }
+
+    const catalogByCarId = new Map((catalogCars ?? []).map((car) => [car.car_id, car]));
+    const purchaseByPlayerCarId = new Map(purchaseRows.map((purchase) => [purchase.player_car_id, purchase]));
+    const listingById = new Map(listingRows.map((listing) => [listing.id, listing]));
+    const packNameById = new Map((shopPacks ?? []).map((pack) => [pack.id, pack.name]));
+
+    const items = ownedRows.map((owned) => {
+      const catalog = catalogByCarId.get(owned.car_id);
+      const purchase = purchaseByPlayerCarId.get(owned.id);
+      const listing = purchase ? listingById.get(purchase.shop_item_id) : null;
+      const packName = owned.acquisition_source === "test_pack"
+        ? "Test Pack"
+        : (listing ? (packNameById.get(listing.pack_id) ?? "Shop") : "Shop");
+
+      return {
+        player_car_id: owned.id,
+        car_id: owned.car_id,
+        name: catalog?.name ?? owned.car_id,
+        rarity: catalog?.rarity ?? "Unassigned",
+        image_url: catalog?.image_url ?? "",
+        pack_name: packName,
+        sell_value_coins: owned.acquisition_source === "shop" && listing
+          ? Number(listing.sell_value_coins)
+          : null,
+      };
+    });
+
+    return json({ items });
   }
 
   if (body.action === "get_shop_catalog") {
@@ -109,8 +161,7 @@ Deno.serve(async (req: Request) => {
         .order("sort_order", { ascending: true }),
       admin
         .from("shop_crate_items")
-        .select("id, pack_id, car_id, price_coins, sort_order")
-        .eq("pack_id", "test-crate")
+        .select("id, pack_id, car_id, price_coins, sell_value_coins, sort_order")
         .eq("is_enabled", true)
         .order("sort_order", { ascending: true }),
     ]);
@@ -120,7 +171,9 @@ Deno.serve(async (req: Request) => {
       return json({ error: "The Shop catalog could not be loaded." }, 500);
     }
 
-    const carIds = [...new Set((listings ?? []).map((item) => item.car_id))];
+    const enabledPackIds = new Set((packs ?? []).map((pack) => pack.id));
+    const visibleListings = (listings ?? []).filter((item) => enabledPackIds.has(item.pack_id));
+    const carIds = [...new Set(visibleListings.map((item) => item.car_id))];
     const { data: catalogCars, error: catalogError } = carIds.length > 0
       ? await admin
         .from("crate_items")
@@ -135,7 +188,7 @@ Deno.serve(async (req: Request) => {
     }
 
     const byCarId = new Map((catalogCars ?? []).map((car) => [car.car_id, car]));
-    const items = (listings ?? []).flatMap((listing) => {
+    const items = visibleListings.flatMap((listing) => {
       const car = byCarId.get(listing.car_id);
       return car ? [{
         ...listing,
@@ -169,33 +222,64 @@ Deno.serve(async (req: Request) => {
     return json(data);
   }
 
+  if (body.action === "sell_duplicate") {
+    const playerCarId = typeof body.player_car_id === "string" ? body.player_car_id : "";
+    const requestId = typeof body.request_id === "string" ? body.request_id : "";
+    if (!/^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(playerCarId) ||
+        !/^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f3}--[0-9a-f]{12}$/i.test(requestId)) {
+      return json({ error: "Invalid duplicate sale request." }, 400);
+    }
+
+    const { data, error } = await admin.rpc("sell_duplicate_shop_car", {
+      p_user_id: authData.user.id,
+      p_player_car_id: playerCarId,
+      p_request_id: requestId,
+    });
+
+    if (error) {
+      console.error("Duplicate sale failed:", error.message);
+      return json({ error: error.message || "That duplicate could not be sold." }, 400);
+    }
+    return json(data);
+  }
+
   if (!adminRecord) return json({ error: "Administrator access is required." }, 403);
 
   if (body.action === "get_config") {
-    const [{ data: pack, error: packError }, { data: items, error: itemsError }, { data: shopItems, error: shopItemsError }] = await Promise.all([
-      admin
-        .from("crate_packs")
+    const [
+      { data: pack, error: packError },
+      { data: items, error: itemsError },
+      { data: shopItems, error: shopItemsError },
+      { data: shopPacks, error: shopPacksError },
+    ] = await Promise.all([
+      admin.from("crate_packs")
         .select("id, name, description, is_enabled, admin_only, test_only, price_coins")
-        .eq("id", "test-pack")
-        .maybeSingle(),
-      admin
-        .from("crate_items")
+        .eq("id", "test-pack").maybeSingle(),
+      admin.from("crate_items")
         .select("car_id, pack_id, name, rarity, image_url, is_enabled, sort_order")
-        .eq("pack_id", "test-pack")
+        .eq("pack_id", "test-pack").order("sort_order", { ascending: true }),
+      admin.from("shop_crate_items")
+        .select("id, pack_id, car_id, price_coins, sell_value_coins, is_enabled, sort_order")
         .order("sort_order", { ascending: true }),
-      admin
-        .from("shop_crate_items")
-        .select("id, pack_id, car_id, price_coins, is_enabled, sort_order")
-        .eq("pack_id", "test-crate")
-        .order("sort_order", { ascending: true }),
+      admin.from("shop_crate_packs")
+        .select("id, name").order("sort_order", { ascending: true }),
     ]);
 
-    if (packError || itemsError || shopItemsError) {
-      console.error("Admin catalog lookup failed:", packError?.message ?? itemsError?.message ?? shopItemsError?.message);
-      return json({ error: "The Test Pack catalog could not be loaded." }, 500);
+    if (packError || itemsError || shopItemsError || shopPacksError) {
+      console.error("Admin catalog lookup failed:", packError?.message ?? itemsError?.message ?? shopItemsError?.message ?? shopPacksError?.message);
+      return json({ error: "The admin catalog could not be loaded." }, 500);
     }
-    if (!pack || !Array.isArray(items) || !Array.isArray(shopItems)) return json({ error: "The admin catalog is missing." }, 404);
-    return json({ pack, items, shop_items: shopItems });
+    if (!pack || !Array.isArray(items) || !Array.isArray(shopItems) || !Array.isArray(shopPacks)) {
+      return json({ error: "The admin catalog is missing." }, 404);
+    }
+
+    const packNames = new Map(shopPacks.map((shopPack) => [shopPack.id, shopPack.name]));
+    const enrichedShopItems = shopItems.map((item) => ({
+      ...item,
+      pack_name: packNames.get(item.pack_id) ?? item.pack_id,
+    }));
+
+    return json({ pack, items, shop_items: enrichedShopItems, shop_packs: shopPacks });
   }
 
   if (body.action === "update_car") {
@@ -239,22 +323,23 @@ Deno.serve(async (req: Request) => {
     if (!Number.isSafeInteger(price) || (price as number) < 1 || (price as number) > 10000) {
       return json({ error: "Vehicle prices must be whole coin amounts from 1 to 10,000." }, 400);
     }
-    if (typeof enabled !== "boolean") return json({ error: "Choose whether this vehicle is available in the Test Crate." }, 400);
+    if (typeof enabled !== "boolean") return json({ error: "Choose whether this listing is available in its collection." }, 400);
 
     const { data, error } = await admin
       .from("shop_crate_items")
       .update({ price_coins: price as number, is_enabled: enabled })
       .eq("id", itemId)
-      .eq("pack_id", "test-crate")
-      .select("id, pack_id, car_id, price_coins, is_enabled, sort_order")
+      
+      .select("id, pack_id, car_id, price_coins, sell_value_coins, is_enabled, sort_order")
       .maybeSingle();
 
     if (error) {
       console.error("Test Crate contents update failed:", error.message);
       return json({ error: "Those Test Crate settings could not be saved." }, 500);
     }
-    if (!data) return json({ error: "That vehicle is not part of the Test Crate." }, 404);
-    return json({ item: data });
+    if (!data) return json({ error: "That Shop listing could not be found." }, 404);
+    const { data: pack } = await admin.from("shop_crate_packs").select("name").eq("id", data.pack_id).maybeSingle();
+    return json({ item: { ...data, pack_name: pack?.name ?? data.pack_id } });
   }
 
   if (body.action === "grant_car") {

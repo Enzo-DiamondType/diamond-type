@@ -564,3 +564,36 @@ This section supersedes the three-collection and duplicate-sale details in secti
 - Verified that the database has exactly one enabled Shop pack (test-crate) and six enabled car listings; the old sale table and sale RPC no longer exist.
 - Verified the security advisor still shows the same two previously known warnings unrelated to these Shop/profile changes: equip_player_car is an ownership-checking SECURITY DEFINER function callable by authenticated users, and leaked-password protection is disabled. No auth or race configuration was changed.
 - A purchase smoke test initially created one 25-coin Test Crate purchase because the SQL execution tool did not preserve the requested transaction rollback across statements. The exact purchase row, coin transaction, and newly added Garage instance were then removed, and 25 coins were restored. Verified the wallet returned to its pre-test balance of 29 coins, the Garage returned to its pre-test vehicles, and the purchase and duplicate-sale transaction counts are zero. No test purchase remains.
+
+
+## 22. Corrected Shop direction, restored collections, and resale — December 15, 2026
+
+This section supersedes section 21's single-Test-Crate and no-resale decisions. The earlier interpretation was incorrect: the public Shop is intended to keep distinct collections, and extra Shop-owned duplicates should be sellable.
+
+### Public collections and inventory identity
+
+- Restored the three public collections: **Street Series**, **Velocity Series**, and **Apex Series**.
+- The six existing listings are back in their original collections: Rightlane and Red Enzo in Street Series; Solar W1 and Aurora GT in Velocity Series; Bugatti Chiron and Golden LaFerrari in Apex Series.
+- Removed the database uniqueness restriction on `shop_crate_items.car_id`. A single vehicle can have separate listing IDs in more than one pack. Each listing keeps its own price and resale value.
+- The Shop screen is back to separate collection cards and collection contents. Players can see the exact cars, rarity, prices, and duplicate resale values before choosing a specific vehicle.
+- The Shop still uses direct selection rather than a paid random reward roll. Randomized paid pulls and rarity odds are not enabled.
+
+### Duplicate resale restored
+
+- Restored the Garage's **Sell extra copy** action for Shop-acquired vehicles only.
+- The equipped vehicle cannot be sold; a player must own at least two copies of that car; and free Test Pack grants and the starter vehicle cannot be sold.
+- The refund comes from the exact Shop listing that granted that particular owned-car instance, not from an arbitrary listing with the same car ID. Current refund values remain 5, 10, 20, 40, 80, and 160 coins for the six prototype listings.
+- Sale requests are authenticated, idempotent, and processed through the service-role-only database function. The sale ledger and coin transaction record are restored.
+
+### Rightlane pack-label correction
+
+- The same car ID may exist as separate owned instances from different acquisition sources. The Garage now loads metadata by the unique `player_cars.id`, rather than collapsing every instance into one `car_id` map entry.
+- The Test Pack Rightlane remains labeled **Test Pack**; the purchased Shop Rightlane is labeled **Street Series** based on its original Shop purchase record.
+- Public player profiles use the same per-instance Shop purchase mapping when displaying collection labels.
+
+### Backend and validation
+
+- Applied migration `restore_shop_packs_and_duplicate_resale`.
+- Restored `shop_sales`, `sell_duplicate_shop_car(uuid,uuid,uuid)`, the `duplicate_sale` coin transaction type, and `shop_crate_items.sell_value_coins`.
+- Re-enabled `crate-admin` actions for per-instance owned metadata and duplicate sale, while retaining JWT verification and service-role-only RPC execution.
+- The sale function was not tested by mutating the player's wallet or inventory.
