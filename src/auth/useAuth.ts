@@ -28,6 +28,9 @@ export type PlayerCar = {
   acquired_at: string
   acquisition_source: string
   is_equipped: boolean
+  catalog_name?: string
+  catalog_rarity?: string
+  catalog_image_url?: string
 }
 
 export type PlayerData = {
