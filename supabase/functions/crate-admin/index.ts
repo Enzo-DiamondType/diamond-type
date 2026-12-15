@@ -40,6 +40,9 @@ Deno.serve(async (req: Request) => {
     car_id?: unknown;
     name?: unknown;
     rarity?: unknown;
+    image_url?: unknown;
+    shop_item_id?: unknown;
+    player_car_id?: unknown;
     request_id?: unknown;
   };
   try {
@@ -73,7 +76,7 @@ Deno.serve(async (req: Request) => {
       .from("player_cars")
       .select("car_id")
       .eq("user_id", authData.user.id)
-      .eq("acquisition_source", "test_pack");
+      .in("acquisition_source", ["test_pack", "shop"]);
 
     if (ownedError) {
       console.error("Owned test car lookup failed:", ownedError.message);
@@ -94,6 +97,95 @@ Deno.serve(async (req: Request) => {
     }
 
     return json({ items: items ?? [] });
+  }
+
+  if (body.action === "get_shop_catalog") {
+    const [{ data: packs, error: packsError }, { data: listings, error: listingsError }] = await Promise.all([
+      admin
+        .from("shop_crate_packs")
+        .select("id, name, description, sort_order")
+        .eq("is_enabled", true)
+        .order("sort_order", { ascending: true }),
+      admin
+        .from("shop_crate_items")
+        .select("id, pack_id, car_id, price_coins, sell_value_coins, sort_order")
+        .eq("is_enabled", true)
+        .order("sort_order", { ascending: true }),
+    ]);
+
+    if (packsError || listingsError) {
+      console.error("Shop catalog lookup failed:", packsError?.message ?? listingsError?.message);
+      return json({ error: "The Shop catalog could not be loaded." }, 500);
+    }
+
+    const carIds = [...new Set((listings ?? []).map((item) => item.car_id))];
+    const { data: catalogCars, error: catalogError } = carIds.length > 0
+      ? await admin
+        .from("crate_items")
+        .select("car_id, name, rarity, image_url")
+        .in("car_id", carIds)
+        .eq("is_enabled", true)
+      : { data: [], error: null };
+
+    if (catalogError) {
+      console.error("Shop vehicle lookup failed:", catalogError.message);
+      return json({ error: "The Shop vehicles could not be loaded." }, 500);
+    }
+
+    const byCarId = new Map((catalogCars ?? []).map((car) => [car.car_id, car]));
+    const items = (listings ?? []).flatMap((listing) => {
+      const car = byCarId.get(listing.car_id);
+      return car ? [{
+        ...listing,
+        name: car.name,
+        rarity: car.rarity,
+        image_url: car.image_url,
+      }] : [];
+    });
+
+    return json({ packs: packs ?? [], items });
+  }
+
+  if (body.action === "buy_car") {
+    const shopItemId = typeof body.shop_item_id === "string" ? body.shop_item_id : "";
+    const requestId = typeof body.request_id === "string" ? body.request_id : "";
+    if (!/^[a-z0-9-]{3,64}$/.test(shopItemId)) return json({ error: "Invalid Shop vehicle selection." }, 400);
+    if (!/^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(requestId)) {
+      return json({ error: "Invalid purchase request." }, 400);
+    }
+
+    const { data, error } = await admin.rpc("purchase_shop_car", {
+      p_user_id: authData.user.id,
+      p_shop_item_id: shopItemId,
+      p_request_id: requestId,
+    });
+
+    if (error) {
+      console.error("Shop purchase failed:", error.message);
+      return json({ error: error.message || "That vehicle could not be purchased." }, 400);
+    }
+    return json(data);
+  }
+
+  if (body.action === "sell_duplicate") {
+    const playerCarId = typeof body.player_car_id === "string" ? body.player_car_id : "";
+    const requestId = typeof body.request_id === "string" ? body.request_id : "";
+    if (!/^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(playerCarId) ||
+        !/^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(requestId)) {
+      return json({ error: "Invalid duplicate sale request." }, 400);
+    }
+
+    const { data, error } = await admin.rpc("sell_duplicate_shop_car", {
+      p_user_id: authData.user.id,
+      p_player_car_id: playerCarId,
+      p_request_id: requestId,
+    });
+
+    if (error) {
+      console.error("Duplicate sale failed:", error.message);
+      return json({ error: error.message || "That duplicate could not be sold." }, 400);
+    }
+    return json(data);
   }
 
   if (!adminRecord) return json({ error: "Administrator access is required." }, 403);
@@ -124,14 +216,21 @@ Deno.serve(async (req: Request) => {
     const carId = typeof body.car_id === "string" ? body.car_id : "";
     const name = typeof body.name === "string" ? body.name.trim() : "";
     const rarity = typeof body.rarity === "string" ? body.rarity : "";
+    const imageUrl = typeof body.image_url === "string" ? body.image_url.trim() : "";
 
     if (!/^[a-z0-9_]{3,64}$/.test(carId)) return json({ error: "Invalid car ID." }, 400);
     if (name.length < 1 || name.length > 40) return json({ error: "Car names must be 1–40 characters." }, 400);
     if (!RARITIES.includes(rarity as Rarity)) return json({ error: "Choose a valid rarity." }, 400);
+    if (imageUrl.length < 8 || imageUrl.length > 2048) return json({ error: "Image links must be between 8 and 2,048 characters." }, 400);
+    try {
+      if (new URL(imageUrl).protocol !== "https:") return json({ error: "Use a secure HTTPS image link." }, 400);
+    } catch {
+      return json({ error: "Enter a valid image URL." }, 400);
+    }
 
     const { data, error } = await admin
       .from("crate_items")
-      .update({ name, rarity: rarity as Rarity })
+      .update({ name, rarity: rarity as Rarity, image_url: imageUrl })
       .eq("car_id", carId)
       .eq("pack_id", "test-pack")
       .select("car_id, pack_id, name, rarity, image_url, is_enabled, sort_order")
