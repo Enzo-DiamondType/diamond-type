@@ -366,3 +366,47 @@ Implemented on `development`; the updated `start-race` Edge Function is deployed
 ### Validation follow-up
 
 The first CI run after the rolling-average UI change passed the TypeScript/Vite build but ESLint flagged an assignment to `currentAverageWpmRef.current` during render. The latest code moves that ref update into a `useEffect` (`e8a49cd`). This is the corrective change; recheck the Actions workflow for that head before claiming the latest commit passes lint.
+
+
+## 18. Development sprint — December 15, 2026
+
+### Public leaderboards and clickable player profiles
+
+Implemented on `development` and deployed to Supabase:
+
+- Added the authenticated Edge Function `player-directory` (version 1, `verify_jwt=true`). It validates the signed-in Supabase user before serving directory requests.
+- Added three leaderboard views: most completed races, average WPM, and top WPM. The backend ranks saved records from `player_stats`, then attaches the matching public account handle and display name.
+- Added clickable leaderboard rows that open a public player profile. Profiles show the public display name and permanent handle, completed races, official wins, average WPM, best WPM, vehicle count, and equipped vehicle ID/name.
+- The directory response deliberately omits email addresses, coin balances, raw user IDs, recovery information, and other private account fields. The service-role key remains only in the Edge Function environment.
+- Added loading, empty, retry, network-error, Escape-to-close, and stale-request handling to the player directory UI.
+
+The leaderboard is based on saved player statistics. Local CPU opponents are not counted as official player wins. This feature has passed the repository build and lint workflow, but it still needs a signed-in browser test with more than one account to verify the actual displayed rankings and public profiles end to end.
+
+### Expanded server passage library
+
+Implemented on `development` and deployed to Supabase:
+
+- Expanded `start-race` from the existing passage bank with 12 new original long-form passages.
+- The new passages range from 576 to 698 characters, giving high-speed zones a much better chance of receiving text close to the 25-second target. Existing short and medium passages remain available for slower speed zones.
+- The text scroll component already keeps the active typing position visible as longer passages move through the viewport.
+- Deployed `start-race` as version 5 with JWT verification enabled. The server still chooses the passage and stores the exact text on the race session before the client starts typing.
+
+### Validation and deployment record
+
+- Latest checked `development` commit before this documentation update: `1955fef317bdeb30e79e5867fcbc0b5a4456239f`.
+- The completed GitHub Actions run for the prior implementation head `831344f283bb21f3b39f6b3a74ade97139890fca` passed dependency installation, TypeScript/Vite build, and ESLint. The follow-up profile-dialog/network-handling update and this handoff documentation update must also be checked in Actions before treating the final documentation head as validated.
+- Supabase reported `player-directory` ACTIVE version 1 with `verify_jwt=true`, and `start-race` ACTIVE version 5 with `verify_jwt=true`.
+- The Supabase project status endpoint reported `ACTIVE_HEALTHY`. However, the connected database-management calls for table listings, migration listings, and advisors failed with database password-authentication errors. No database migration, table change, or destructive SQL was attempted in this sprint.
+- No signed-in browser end-to-end test was performed by the assistant. The new leaderboard/profile views, updated passage assignment, and longer-passage scrolling must be tested in the development preview by the user.
+
+### Not implemented in this sprint
+
+- The Shop/crate system is not yet live. Pack definitions, car catalog entries, prices, odds, drop tables, duplicate refund amounts, and seasonal return rules still need to be decided. No fake crates or made-up odds were added.
+- No admin panel was added. Admin identity/permissions and safe server-side editing of reward/crate settings need to be designed and verified before exposing privileged controls.
+- No real human multiplayer, friend lobbies, synchronized starts, or server-resolved match wins were added. The current race opponents remain clearly labeled local CPU simulations.
+- Email verification and password recovery remain deferred as previously requested.
+- Full input-event anti-cheat remains unfinished because accuracy still depends on a bounded client-submitted keystroke count. The server controls race timing, assigned passage, WPM calculation, reward settings, database writes, and duplicate-submission protection, but this does not make the entire local practice race cheat-proof.
+
+### Latest sprint handoff
+
+The development branch now includes the original account/Garage/race work, secure race rewards and statistics, server-assigned speed zones, the longer server passage bank, and the new public leaderboards/player profiles. The two active deployed functions added or changed in this sprint are `player-directory` v1 and `start-race` v5. `main` remains untouched.
