@@ -68,8 +68,6 @@ export default function AdminPanel({ onOpenGarage }: { onOpenGarage: () => void 
   const ownedTestCars = playerData?.cars.filter((car) => car.acquisition_source === 'test_pack').length ?? 0
 
   const loadCatalog = useCallback(async () => {
-    setLoading(true)
-    setLoadError('')
     try {
       const data = await adminRequest<{ pack: Pack; items: TestCar[] }>('get_config')
       setPack(data.pack)
@@ -84,6 +82,12 @@ export default function AdminPanel({ onOpenGarage }: { onOpenGarage: () => void 
   useEffect(() => {
     void loadCatalog()
   }, [loadCatalog])
+
+  function retryCatalog() {
+    setLoading(true)
+    setLoadError('')
+    void loadCatalog()
+  }
 
   async function grantCar(car: TestCar) {
     setGrantingId(car.car_id)
@@ -142,7 +146,7 @@ export default function AdminPanel({ onOpenGarage }: { onOpenGarage: () => void 
           <p className="admin-eyebrow">ADMIN PANEL</p>
           <h1>Test Pack</h1>
           <p className="admin-error" role="alert">{loadError || 'The pack was not found.'}</p>
-          <button type="button" onClick={() => { void loadCatalog() }}>Try again</button>
+          <button type="button" onClick={retryCatalog}>Try again</button>
         </section>
       </main>
     )
